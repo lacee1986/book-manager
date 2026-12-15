@@ -55,7 +55,10 @@ export function createApp(deps: AppDependencies): Hono {
   const app = new Hono();
 
   registerProfileRoutes(app, deps.db);
-  registerBookRoutes(app, deps.db);
+  registerBookRoutes(app, deps.db, {
+    coversDir: deps.config.coversDir,
+    fetchFn: deps.fetchFn,
+  });
   registerCoverRoutes(app, deps.config.coversDir);
   registerSearchRoutes(app, deps.db, deps.config, deps.fetchFn);
   registerDiscoverRoutes(app, deps.db, deps.config, {

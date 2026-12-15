@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeftRight,
   Bell,
@@ -47,6 +47,22 @@ export function AppShell({
 }: AppShellProps) {
   const { activeProfile, switchTheme, logoutToPicker } = useProfile();
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const [themeError, setThemeError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const activeProfileIdRef = useRef<string | null>(null);
+  activeProfileIdRef.current = activeProfile?.id ?? null;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    setThemeError(null);
+    setThemeMenuOpen(false);
+  }, [activeProfile?.id]);
 
   if (!activeProfile) {
     return null;
@@ -191,8 +207,18 @@ export function AppShell({
                         role="menuitemradio"
                         aria-checked={selected}
                         onClick={() => {
+                          const targetProfileId = activeProfile.id;
                           setThemeMenuOpen(false);
-                          void switchTheme(theme.id);
+                          setThemeError(null);
+                          void switchTheme(theme.id).catch((err: unknown) => {
+                            if (mountedRef.current && activeProfileIdRef.current === targetProfileId) {
+                              setThemeError(
+                                err instanceof Error
+                                  ? err.message
+                                  : 'Could not save theme preference'
+                              );
+                            }
+                          });
                         }}
                         className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold transition"
                         style={{
@@ -257,7 +283,17 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="flex-1 px-4 py-6 pb-24 sm:px-6 lg:pb-8">{children}</main>
+        <main className="flex-1 px-4 py-6 pb-24 sm:px-6 lg:pb-8">
+          {themeError && (
+            <div
+              role="alert"
+              className="mx-auto mb-4 max-w-6xl rounded-xl border border-red-400/50 bg-red-500/10 px-4 py-2.5 text-xs font-semibold text-red-500"
+            >
+              {themeError}
+            </div>
+          )}
+          {children}
+        </main>
       </div>
     </div>
   );

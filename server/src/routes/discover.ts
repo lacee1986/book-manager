@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { Context, Hono } from 'hono';
 import { type NotificationItem, normalizeAuthorKey } from '@family-bookshelf/shared';
 import type { AppConfig } from '../config.js';
+import { canonicalAuthorKey } from '../services/authorMatch.js';
 import { requireParentPin } from '../services/pin.js';
 import { getWatchedAuthors, runReleaseCheck } from '../services/releaseChecker.js';
 import { getSuggestionsForProfile } from '../services/suggestions.js';
@@ -212,12 +213,31 @@ export function registerDiscoverRoutes(
       return c.json({ error: 'mode must be follow, mute, or reset' }, 400);
     }
 
+    const existingOverrides = db
+      .prepare('SELECT author_key, author_name FROM watched_authors WHERE profile_id = ?')
+      .all(profileId) as Array<{ author_key: string; author_name: string }>;
+    const targetGroupKey = canonicalAuthorKey(authorName) || authorKey;
+    const equivalentKeys = existingOverrides
+      .filter((row) => (canonicalAuthorKey(row.author_name || row.author_key) || row.author_key) === targetGroupKey)
+      .map((row) => row.author_key);
+
     if (mode === 'reset') {
-      db.prepare('DELETE FROM watched_authors WHERE profile_id = ? AND author_key = ?').run(
-        profileId,
-        authorKey
+      const keysToDelete = equivalentKeys.length > 0 ? equivalentKeys : [authorKey];
+      const delStmt = db.prepare(
+        'DELETE FROM watched_authors WHERE profile_id = ? AND author_key = ?'
       );
+      for (const key of keysToDelete) {
+        delStmt.run(profileId, key);
+      }
     } else {
+      const delStmt = db.prepare(
+        'DELETE FROM watched_authors WHERE profile_id = ? AND author_key = ?'
+      );
+      for (const key of equivalentKeys) {
+        if (key !== authorKey) {
+          delStmt.run(profileId, key);
+        }
+      }
       db.prepare(
         `INSERT INTO watched_authors (profile_id, author_key, author_name, mode)
          VALUES (?, ?, ?, ?)

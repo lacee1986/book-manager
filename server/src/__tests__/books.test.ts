@@ -1,18 +1,25 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
 import { loadConfig } from '../config.js';
 import { openDatabase } from '../db/database.js';
 import { createApp } from '../app.js';
 
+const TINY_JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+
 describe('Bookshelf, Wishlist & Parent Peek API', () => {
+  let tempRoot: string;
   let db: DatabaseSync;
   let app: ReturnType<typeof createApp>;
   let parentId: string;
   let kidId: string;
 
   beforeEach(async () => {
+    tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'fb-books-test-'));
     db = openDatabase(':memory:');
-    const config = loadConfig({ DATA_DIR: '/tmp/fb-test' });
+    const config = loadConfig({ DATA_DIR: tempRoot });
     app = createApp({ db, config });
 
     const parentRes = await app.request('/api/profiles', {
@@ -44,6 +51,7 @@ describe('Bookshelf, Wishlist & Parent Peek API', () => {
 
   afterEach(() => {
     db.close();
+    fs.rmSync(tempRoot, { recursive: true, force: true });
   });
 
   it('adds an owned book, blocks exact duplicate with 409 unless allowDuplicate=true, and allows translation edition', async () => {
@@ -278,5 +286,127 @@ describe('Bookshelf, Wishlist & Parent Peek API', () => {
 
     const kidPeek = await app.request(`/api/profiles/${kidId}/family-wishlists`);
     expect(kidPeek.status).toBe(403);
+  });
+
+  it('blocks duplicate wishlist creation with 409 when already wishlisted or owned unless allowDuplicate=true', async () => {
+    const firstWish = await app.request(`/api/profiles/${kidId}/books`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Rumini',
+        authors: ['Berg Judit'],
+        isbn13: '9789639768109',
+        language: 'hu',
+        placement: 'wishlist',
+      }),
+    });
+    expect(firstWish.status).toBe(201);
+
+    // Duplicate wishlist item blocked with 409
+    const dupWish = await app.request(`/api/profiles/${kidId}/books`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Rumini',
+        authors: ['Berg Judit'],
+        isbn13: '9789639768109',
+        language: 'hu',
+        placement: 'wishlist',
+      }),
+    });
+    expect(dupWish.status).toBe(409);
+    expect((await dupWish.json()).duplicate.status).toBe('wishlist');
+
+    // Owned book added to wishlist also blocked with 409
+    const ownedBook = await app.request(`/api/profiles/${kidId}/books`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'The Hobbit',
+        authors: ['J. R. R. Tolkien'],
+        isbn13: '9780547928227',
+        language: 'en',
+        placement: 'owned',
+      }),
+    });
+    expect(ownedBook.status).toBe(201);
+
+    const ownedToWish = await app.request(`/api/profiles/${kidId}/books`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'The Hobbit',
+        authors: ['J. R. R. Tolkien'],
+        isbn13: '9780547928227',
+        language: 'en',
+        placement: 'wishlist',
+      }),
+    });
+    expect(ownedToWish.status).toBe(409);
+    expect((await ownedToWish.json()).duplicate.status).toBe('owned');
+
+    // allowDuplicate=true overrides 409
+    const allowWish = await app.request(`/api/profiles/${kidId}/books`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Rumini',
+        authors: ['Berg Judit'],
+        isbn13: '9789639768109',
+        language: 'hu',
+        placement: 'wishlist',
+        allowDuplicate: true,
+      }),
+    });
+    expect(allowWish.status).toBe(201);
+  });
+
+  it('caches remote coverUrl to /api/covers on POST /books and falls back to remote URL if fetch fails', async () => {
+    const config = loadConfig({ DATA_DIR: tempRoot });
+    const mockFetch = vi.fn(async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url === 'https://covers.example.com/ok.jpg') {
+        return new Response(TINY_JPEG, {
+          status: 200,
+          headers: { 'Content-Type': 'image/jpeg' },
+        });
+      }
+      return new Response('Not Found', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const appWithFetch = createApp({ db, config, fetchFn: mockFetch });
+
+    const cachedRes = await appWithFetch.request(`/api/profiles/${parentId}/books`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Cached Cover Book',
+        authors: ['Author One'],
+        coverUrl: 'https://covers.example.com/ok.jpg',
+        placement: 'owned',
+      }),
+    });
+    expect(cachedRes.status).toBe(201);
+    const cachedBody = await cachedRes.json();
+    expect(cachedBody.book.localCoverFilename).toMatch(/^[a-f0-9]+\.jpg$/);
+    expect(cachedBody.book.coverUrl).toBe(`/api/covers/${cachedBody.book.localCoverFilename}`);
+
+    const serveRes = await appWithFetch.request(cachedBody.book.coverUrl);
+    expect(serveRes.status).toBe(200);
+
+    const fallbackRes = await appWithFetch.request(`/api/profiles/${parentId}/books`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Uncached Cover Book',
+        authors: ['Author Two'],
+        coverUrl: 'https://covers.example.com/missing.jpg',
+        placement: 'owned',
+      }),
+    });
+    expect(fallbackRes.status).toBe(201);
+    const fallbackBody = await fallbackRes.json();
+    expect(fallbackBody.book.localCoverFilename).toBeNull();
+    expect(fallbackBody.book.coverUrl).toBe('https://covers.example.com/missing.jpg');
   });
 });

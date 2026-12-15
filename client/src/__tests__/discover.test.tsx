@@ -22,10 +22,12 @@ const mockProfile: Profile = {
   createdAt: '2026-12-15T10:00:00.000Z',
 };
 
+let currentProfile: Profile = mockProfile;
+
 vi.mock('../context/ProfileContext', () => ({
   useProfile: () => ({
-    profiles: [mockProfile],
-    activeProfile: mockProfile,
+    profiles: [currentProfile],
+    activeProfile: currentProfile,
     hasPin: false,
     loading: false,
     error: null,
@@ -124,6 +126,7 @@ function makeBook(overrides: Partial<Book> & { id: string; title: string }): Boo
 describe('DiscoverView and NotificationDrawer', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    currentProfile = mockProfile;
     Object.defineProperty(window, 'matchMedia', {
       writable: true,
       value: vi.fn().mockImplementation((query: string) => ({
@@ -434,5 +437,183 @@ describe('DiscoverView and NotificationDrawer', () => {
       });
     });
     expect(screen.queryByText('Rumini és a négy jogar')).not.toBeInTheDocument();
+  });
+
+  it('refreshes DiscoverView after WatchedAuthorsPanel edits and refreshSignal updates, and restores only the failed suggestion on dismiss rollback', async () => {
+    const initialDiscover: DiscoverResponse = {
+      newReleases: [
+        makeNotification({
+          id: 'rel-1',
+          title: 'New Release Book',
+          authorName: 'Berg Judit',
+        }),
+      ],
+      nextInSeries: [],
+      moreByAuthors: [
+        makeSuggestion({
+          suggestionKey: 'work:/works/OL1W',
+          reason: 'More by Berg Judit',
+          title: 'Suggestion Alpha',
+          authors: ['Berg Judit'],
+        }),
+        makeSuggestion({
+          suggestionKey: 'work:/works/OL2W',
+          reason: 'More by Berg Judit',
+          title: 'Suggestion Beta',
+          authors: ['Berg Judit'],
+        }),
+      ],
+      becauseYouRead: [],
+    };
+
+    mockedApi.getDiscover.mockResolvedValue(initialDiscover);
+    mockedApi.getWatchedAuthors.mockResolvedValue({
+      watchedAuthors: [
+        {
+          profileId: 'kid-1',
+          authorKey: 'berg judit',
+          authorName: 'Berg Judit',
+          mode: 'follow',
+          isAuto: true,
+        },
+      ],
+    });
+    mockedApi.setWatchedAuthor.mockResolvedValue({
+      watchedAuthors: [
+        {
+          profileId: 'kid-1',
+          authorKey: 'berg judit',
+          authorName: 'Berg Judit',
+          mode: 'mute',
+          isAuto: true,
+        },
+      ],
+    });
+
+    const { rerender } = render(<DiscoverView refreshSignal={0} />);
+    await screen.findByText('Suggestion Alpha');
+    expect(mockedApi.getDiscover).toHaveBeenCalledTimes(1);
+
+    // Refresh when refreshSignal increments (e.g. NotificationDrawer mutation in App)
+    rerender(<DiscoverView refreshSignal={1} />);
+    await waitFor(() => {
+      expect(mockedApi.getDiscover).toHaveBeenCalledTimes(2);
+    });
+
+    // Editing watched authors refreshes DiscoverView
+    fireEvent.click(screen.getByRole('button', { name: /manage watched authors/i }));
+    const dialog = await screen.findByRole('dialog');
+    const bergRow = (await within(dialog).findByText('Berg Judit')).closest('li')!;
+    fireEvent.click(within(bergRow).getByRole('button', { name: /mute/i }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /close watched authors/i }));
+
+    await waitFor(() => {
+      expect(mockedApi.getDiscover).toHaveBeenCalledTimes(3);
+    });
+
+    // Dismissing Alpha (fails slowly) and Beta (succeeds) restores ONLY Alpha
+    let rejectAlpha!: (reason?: unknown) => void;
+    mockedApi.dismissSuggestion
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            rejectAlpha = reject;
+          })
+      )
+      .mockResolvedValueOnce({
+        dismissed: true,
+        suggestionKey: 'work:/works/OL2W',
+      });
+
+    const alphaCard = screen.getByText('Suggestion Alpha').closest('article')!;
+    fireEvent.click(within(alphaCard).getByRole('button', { name: /not for me/i }));
+    const betaCard = screen.getByText('Suggestion Beta').closest('article')!;
+    fireEvent.click(within(betaCard).getByRole('button', { name: /not for me/i }));
+
+    expect(screen.queryByText('Suggestion Alpha')).not.toBeInTheDocument();
+    expect(screen.queryByText('Suggestion Beta')).not.toBeInTheDocument();
+
+    rejectAlpha(new Error('Server unavailable'));
+
+    expect(await screen.findByText('Suggestion Alpha')).toBeInTheDocument();
+    expect(screen.queryByText('Suggestion Beta')).not.toBeInTheDocument();
+
+    // Switching profile while dismiss is in flight prevents stale rollback onto new profile
+    let rejectProfileSwitch!: (reason?: unknown) => void;
+    mockedApi.dismissSuggestion.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectProfileSwitch = reject;
+        })
+    );
+    const alphaAgain = screen.getByText('Suggestion Alpha').closest('article')!;
+    fireEvent.click(within(alphaAgain).getByRole('button', { name: /not for me/i }));
+
+    currentProfile = {
+      ...mockProfile,
+      id: 'parent-1',
+      name: 'Mom',
+      role: 'parent',
+    };
+    mockedApi.getDiscover.mockResolvedValueOnce({
+      newReleases: [],
+      nextInSeries: [],
+      moreByAuthors: [
+        makeSuggestion({
+          suggestionKey: 'work:/works/MOM1W',
+          reason: 'More by Agatha Christie',
+          title: 'Mom Book Only',
+          authors: ['Agatha Christie'],
+        }),
+      ],
+      becauseYouRead: [],
+    });
+    rerender(<DiscoverView refreshSignal={1} />);
+    expect(await screen.findByText('Mom Book Only')).toBeInTheDocument();
+
+    rejectProfileSwitch(new Error('Late error'));
+    await waitFor(() => {
+      expect(screen.queryByText('Suggestion Alpha')).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('Mom Book Only')).toBeInTheDocument();
+  });
+
+  it('disables NotificationDrawer row buttons while another notification mutation is busy and notifies on changes', async () => {
+    const notifications: NotificationItem[] = [
+      makeNotification({ id: 'n1', title: 'Book One', isRead: false }),
+      makeNotification({ id: 'n2', title: 'Book Two', isRead: false }),
+    ];
+
+    let resolveMarkRead!: (val: { notification: NotificationItem }) => void;
+    mockedApi.getNotifications.mockResolvedValue({ notifications, unreadCount: 2 });
+    mockedApi.updateNotification.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveMarkRead = resolve;
+        })
+    );
+
+    const onNotificationsChanged = vi.fn();
+    render(
+      <NotificationDrawer
+        open={true}
+        onClose={vi.fn()}
+        onNotificationsChanged={onNotificationsChanged}
+      />
+    );
+
+    const card1 = (await screen.findByText('Book One')).closest('li')!;
+    const card2 = screen.getByText('Book Two').closest('li')!;
+
+    fireEvent.click(within(card1).getByRole('button', { name: /mark read/i }));
+
+    expect(within(card2).getByRole('button', { name: /add to wishlist/i })).toBeDisabled();
+    expect(within(card2).getByRole('button', { name: /mark read/i })).toBeDisabled();
+    expect(within(card2).getByRole('button', { name: /dismiss/i })).toBeDisabled();
+
+    resolveMarkRead({ notification: { ...notifications[0], isRead: true } });
+    await waitFor(() => {
+      expect(onNotificationsChanged).toHaveBeenCalledTimes(1);
+    });
   });
 });

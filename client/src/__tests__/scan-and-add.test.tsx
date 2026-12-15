@@ -292,8 +292,14 @@ describe('ScanAndAddView, BarcodeScanner, and ManualBookForm', () => {
     expect(screen.queryByRole('button', { name: /start camera/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
-    // ISBN text input works
+    // ISBN text input works with inputMode="text" and autoCapitalize="characters" for ISBN-10 'X'
     const isbnInput = screen.getByLabelText(/isbn/i);
+    expect(isbnInput).toHaveAttribute('inputMode', 'text');
+    expect(isbnInput).toHaveAttribute('autoCapitalize', 'characters');
+    fireEvent.change(isbnInput, { target: { value: '0-8044-2957-X' } });
+    fireEvent.submit(isbnInput.closest('form')!);
+    expect(onIsbnDetected).toHaveBeenCalledWith('9780804429573');
+
     fireEvent.change(isbnInput, { target: { value: '978-0-14-032872-1' } });
     fireEvent.submit(isbnInput.closest('form')!);
     expect(onIsbnDetected).toHaveBeenCalledWith('9780140328721');
@@ -376,10 +382,25 @@ describe('ScanAndAddView, BarcodeScanner, and ManualBookForm', () => {
       target: { value: '1' },
     });
 
+    const coverInput = screen.getByLabelText(/cover photo/i) as HTMLInputElement;
+    expect(coverInput).toHaveAttribute('accept', 'image/jpeg,image/png,image/webp');
+
+    const createObjectUrlMock = URL.createObjectURL as ReturnType<typeof vi.fn>;
+    createObjectUrlMock
+      .mockReturnValueOnce('blob:cover-preview-1')
+      .mockReturnValueOnce('blob:cover-preview-2');
+
+    const firstCoverFile = new File(['cover-1'], 'first.png', { type: 'image/png' });
+    fireEvent.change(coverInput, { target: { files: [firstCoverFile] } });
+    expect(coverInput.value).toBe('');
+
     const coverFile = new File(['cover-img'], 'pal-utcai.png', { type: 'image/png' });
-    fireEvent.change(screen.getByLabelText(/cover photo/i), {
+    fireEvent.change(coverInput, {
       target: { files: [coverFile] },
     });
+    expect(coverInput.value).toBe('');
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:cover-preview-1');
 
     fireEvent.click(screen.getByRole('button', { name: /save book/i }));
 

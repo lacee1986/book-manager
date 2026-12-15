@@ -493,4 +493,97 @@ describe('International Book Search Aggregation & Caching', () => {
       results: [],
     });
   });
+
+  it('preserves queried ISBN, edition title, and Google Books language when Open Library returns multi-edition work arrays, yielding translation_owned', async () => {
+    seedBook(db, {
+      id: 'b-hp-en',
+      profileId: 'leo',
+      placement: 'owned',
+      title: "Harry Potter and the Philosopher's Stone",
+      authors: ['J. K. Rowling'],
+      isbn13: '9780439708180',
+      workKey: '/works/OL1W',
+      language: 'en',
+    });
+
+    const mockFetch = vi.fn(async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('openlibrary.org/search.json')) {
+        return jsonResponse({
+          docs: [
+            {
+              key: '/works/OL1W',
+              title: "Harry Potter and the Philosopher's Stone",
+              author_name: ['J. K. Rowling'],
+              isbn: ['9780439708180', '9789631197860'],
+              language: ['eng', 'hun'],
+              first_publish_year: 1997,
+            },
+          ],
+        });
+      }
+      if (url.includes('openlibrary.org/isbn/')) {
+        return new Response('Not Found', { status: 404 });
+      }
+      if (url.includes('googleapis.com/books/v1/volumes')) {
+        return jsonResponse({
+          items: [
+            {
+              volumeInfo: {
+                title: 'A bolcsek kove',
+                authors: ['J. K. Rowling'],
+                industryIdentifiers: [{ type: 'ISBN_13', identifier: '9789631197860' }],
+                language: 'hu',
+                publishedDate: '1999',
+              },
+            },
+          ],
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as unknown as typeof fetch;
+
+    const olOnly = await lookupOpenLibraryIsbn('9789631197860', { fetchFn: mockFetch });
+    expect(olOnly).toMatchObject({
+      isbn13: '9789631197860',
+      language: null,
+      workKey: '/works/OL1W',
+    });
+
+    const res = await lookupIsbnForProfile(db, 'leo', '9789631197860', { fetchFn: mockFetch });
+    expect(res.warnings).toEqual([]);
+    expect(res.results).toHaveLength(1);
+    expect(res.results[0]).toMatchObject({
+      title: 'A bolcsek kove',
+      isbn13: '9789631197860',
+      workKey: '/works/OL1W',
+      language: 'hu',
+      duplicate: {
+        status: 'translation_owned',
+        badge: 'You own this in English',
+      },
+    });
+  });
+
+  it('redacts Google Books API key from provider warning messages', async () => {
+    const mockFetch = vi.fn(async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('openlibrary.org')) {
+        return jsonResponse({ docs: [] });
+      }
+      if (url.includes('googleapis.com/books/v1/volumes')) {
+        throw new Error(`Request failed for ${url}`);
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as unknown as typeof fetch;
+
+    const res = await searchBooksForProfile(db, 'leo', 'Dune', {
+      apiKey: 'AIzaSecretDemoKey123',
+      fetchFn: mockFetch,
+    });
+
+    expect(res.warnings).toHaveLength(1);
+    expect(res.warnings[0]).not.toContain('AIzaSecretDemoKey123');
+    expect(res.warnings[0]).toContain('key=[REDACTED]');
+  });
 });

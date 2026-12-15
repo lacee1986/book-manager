@@ -92,3 +92,11 @@ export function extractUniqueStrings(raw: unknown, limit?: number): string[] {
 
   return result;
 }
+
+/**
+ * Formats a provider error reason into a safe warning string with any API key parameters redacted.
+ */
+export function formatProviderErrorMessage(reason: unknown): string {
+  const raw = reason instanceof Error && reason.message ? reason.message : 'Request failed';
+  return raw.replace(/([?&]key=)[^&\s"']+/gi, '$1[REDACTED]');
+}

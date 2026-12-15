@@ -9,7 +9,7 @@ const config = loadConfig();
 fs.mkdirSync(config.coversDir, { recursive: true });
 
 const db = openDatabase(config.dbPath);
-const app = createApp({ db, config });
+const app = createApp({ db, config, fetchFn: globalThis.fetch });
 const scheduler = startReleaseScheduler(db, config);
 
 const server = serve(
@@ -22,13 +22,39 @@ const server = serve(
   }
 );
 
+let shuttingDown = false;
+
 function shutdown(signal: string): void {
+  if (shuttingDown) {
+    return;
+  }
+  shuttingDown = true;
   console.info(`[server] Received ${signal}, shutting down...`);
   scheduler.stop();
+
+  const fallbackTimer = setTimeout(() => {
+    try {
+      db.close();
+    } catch {
+      // Ignore database close errors on forced shutdown
+    }
+    process.exit(0);
+  }, 3000);
+  fallbackTimer.unref();
+
   server.close(() => {
-    db.close();
+    clearTimeout(fallbackTimer);
+    try {
+      db.close();
+    } catch {
+      // Ignore if already closed
+    }
     process.exit(0);
   });
+
+  if ('closeIdleConnections' in server && typeof server.closeIdleConnections === 'function') {
+    server.closeIdleConnections();
+  }
 }
 
 process.on('SIGINT', () => shutdown('SIGINT'));

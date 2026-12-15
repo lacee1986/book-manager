@@ -133,7 +133,7 @@ export async function saveUploadedCover(
     throw new CoverValidationError('Cover file content does not match declared image type');
   }
 
-  fs.mkdirSync(coversDir, { recursive: true });
+  await fs.promises.mkdir(coversDir, { recursive: true });
   const ext = ALLOWED_IMAGE_MIME_TO_EXT[detectedMime];
   const filename = `${crypto.randomUUID()}.${ext}`;
   const targetPath = resolveSafeCoverPath(coversDir, filename);
@@ -145,6 +145,54 @@ export async function saveUploadedCover(
   return { filename, url: `/api/covers/${filename}` };
 }
 
+async function readResponseBytesWithinLimit(
+  response: Response,
+  maxBytes: number,
+  onOversize?: () => void
+): Promise<Uint8Array | null> {
+  if (!response.body) {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    return bytes.byteLength > 0 && bytes.byteLength <= maxBytes ? bytes : null;
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      if (!value || value.byteLength === 0) {
+        continue;
+      }
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        onOversize?.();
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  if (totalBytes <= 0) {
+    return null;
+  }
+
+  const combined = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return combined;
+}
+
 /**
  * Downloads and caches a remote cover image locally under `coversDir`.
  * Returns `/api/covers/<hash>.<ext>` on success or `null` on any failure.
@@ -154,6 +202,10 @@ export async function cacheRemoteCover(
   remoteUrl: string,
   fetchFn: typeof fetch = fetch
 ): Promise<string | null> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 10_000);
+  let tempPath: string | null = null;
+
   try {
     const parsedUrl = new URL(remoteUrl);
     if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
@@ -165,20 +217,27 @@ export async function cacheRemoteCover(
     for (const ext of CACHED_EXTENSIONS) {
       const existingFilename = `${hash}.${ext}`;
       const existingPath = resolveSafeCoverPath(coversDir, existingFilename);
-      if (existingPath && fs.existsSync(existingPath)) {
-        return `/api/covers/${existingFilename}`;
+      if (existingPath) {
+        try {
+          await fs.promises.access(existingPath);
+          return `/api/covers/${existingFilename}`;
+        } catch {
+          // Not yet cached under this extension
+        }
       }
     }
 
     const response = await fetchFn(remoteUrl, {
-      signal: AbortSignal.timeout(10_000),
+      signal: controller.signal,
     });
     if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
       return null;
     }
 
     const headerMime = normalizeMimeType(response.headers.get('content-type'));
     if (headerMime && headerMime !== 'application/octet-stream' && !isSupportedImageMime(headerMime)) {
+      await response.body?.cancel().catch(() => {});
       return null;
     }
 
@@ -186,12 +245,15 @@ export async function cacheRemoteCover(
     if (contentLengthHeader) {
       const contentLength = Number(contentLengthHeader);
       if (Number.isFinite(contentLength) && contentLength > MAX_COVER_BYTES) {
+        await response.body?.cancel().catch(() => {});
         return null;
       }
     }
 
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if (bytes.byteLength <= 0 || bytes.byteLength > MAX_COVER_BYTES) {
+    const bytes = await readResponseBytesWithinLimit(response, MAX_COVER_BYTES, () => {
+      controller.abort();
+    });
+    if (!bytes) {
       return null;
     }
 
@@ -200,7 +262,7 @@ export async function cacheRemoteCover(
       return null;
     }
 
-    fs.mkdirSync(coversDir, { recursive: true });
+    await fs.promises.mkdir(coversDir, { recursive: true });
     const ext = ALLOWED_IMAGE_MIME_TO_EXT[detectedMime];
     const filename = `${hash}.${ext}`;
     const targetPath = resolveSafeCoverPath(coversDir, filename);
@@ -208,9 +270,17 @@ export async function cacheRemoteCover(
       return null;
     }
 
-    await fs.promises.writeFile(targetPath, bytes);
+    tempPath = path.join(path.dirname(targetPath), `.${filename}.${crypto.randomUUID()}.tmp`);
+    await fs.promises.writeFile(tempPath, bytes);
+    await fs.promises.rename(tempPath, targetPath);
+    tempPath = null;
     return `/api/covers/${filename}`;
   } catch {
+    if (tempPath) {
+      await fs.promises.unlink(tempPath).catch(() => {});
+    }
     return null;
+  } finally {
+    clearTimeout(timeoutId);
   }
 }

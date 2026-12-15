@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Profile, ThemeId } from '@family-bookshelf/shared';
 import { App } from '../App';
@@ -185,5 +185,177 @@ describe('Onboarding, Profile Picker, and 4 Themes', () => {
       });
       expect(mockedApi.switchProfileTheme).toHaveBeenCalledWith('p2', nextTheme.id);
     }
+  });
+
+  it('does not clobber active profile or leak unhandled rejection if switchTheme settles or rejects after profile switch/logout', async () => {
+    const profileA: Profile = {
+      id: 'p1',
+      name: 'Mom',
+      avatarId: 'owl',
+      role: 'parent',
+      themeId: 'cozy',
+      readingLanguages: ['en'],
+      createdAt: '2026-12-15T10:00:00.000Z',
+    };
+    const profileB: Profile = {
+      id: 'p2',
+      name: 'Zorka',
+      avatarId: 'astronaut',
+      role: 'kid',
+      themeId: 'forest',
+      readingLanguages: ['en'],
+      createdAt: '2026-12-15T10:01:00.000Z',
+    };
+
+    mockedApi.getProfiles.mockResolvedValue({ profiles: [profileA, profileB] });
+
+    let rejectThemeCall!: (reason?: unknown) => void;
+    mockedApi.switchProfileTheme.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectThemeCall = reject;
+        })
+    );
+
+    const unhandledRejections: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandledRejections.push(reason);
+    };
+    const onWindowUnhandled = (event: PromiseRejectionEvent) => {
+      unhandledRejections.push(event.reason);
+    };
+    const nodeProcess = (
+      globalThis as {
+        process?: {
+          on: (event: string, listener: (reason: unknown) => void) => void;
+          off: (event: string, listener: (reason: unknown) => void) => void;
+        };
+      }
+    ).process;
+
+    nodeProcess?.on('unhandledRejection', onUnhandled);
+    window.addEventListener('unhandledrejection', onWindowUnhandled);
+
+    try {
+      render(<App />);
+
+      fireEvent.click(await screen.findByRole('button', { name: /mom/i }));
+      await screen.findByRole('button', { name: /^shelf$/i });
+      expect(document.documentElement.dataset.theme).toBe('cozy');
+
+      // Start switching Mom's theme to comic, then immediately switch back to picker and pick Zorka
+      fireEvent.click(screen.getByRole('button', { name: /theme/i }));
+      fireEvent.click(screen.getByRole('menuitemradio', { name: /comic pop/i }));
+      fireEvent.click(screen.getByRole('button', { name: /switch profile/i }));
+
+      fireEvent.click(await screen.findByRole('button', { name: /zorka/i }));
+      await screen.findByRole('button', { name: /^shelf$/i });
+      expect(document.documentElement.dataset.theme).toBe('forest');
+
+      // Now Mom's pending switchTheme rejects
+      await act(async () => {
+        rejectThemeCall(new Error('Network offline'));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+
+      expect(unhandledRejections).toEqual([]);
+      expect(document.documentElement.dataset.theme).toBe('forest');
+      expect(screen.getByText('Zorka')).toBeInTheDocument();
+    } finally {
+      nodeProcess?.off('unhandledRejection', onUnhandled);
+      window.removeEventListener('unhandledrejection', onWindowUnhandled);
+    }
+  });
+
+  it('resumes onboarding from the failed step without creating a duplicate parent profile on retry and offers Continue to app', async () => {
+    const parentProfile: Profile = {
+      id: 'parent-1',
+      name: 'Éva',
+      avatarId: 'reader',
+      role: 'parent',
+      themeId: 'space',
+      readingLanguages: ['en'],
+      createdAt: '2026-12-15T10:00:00.000Z',
+    };
+    const kidProfile: Profile = {
+      id: 'kid-1',
+      name: 'Bálint',
+      avatarId: 'dino',
+      role: 'kid',
+      themeId: 'forest',
+      readingLanguages: ['en'],
+      createdAt: '2026-12-15T10:00:01.000Z',
+    };
+
+    mockedApi.getProfiles
+      .mockResolvedValueOnce({ profiles: [] })
+      .mockResolvedValue({ profiles: [parentProfile, kidProfile] });
+
+    mockedApi.createProfile
+      .mockResolvedValueOnce({ profile: parentProfile })
+      .mockRejectedValueOnce(new Error('Kid creation failed'))
+      .mockResolvedValueOnce({ profile: kidProfile });
+    mockedApi.setPin.mockResolvedValue({ hasPin: true });
+
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: /welcome to family bookshelf/i })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/parent name/i), { target: { value: 'Éva' } });
+    fireEvent.click(screen.getByLabelText(/add a kid profile/i));
+    fireEvent.change(screen.getByLabelText(/kid name/i), { target: { value: 'Bálint' } });
+    fireEvent.change(screen.getByLabelText(/optional parent pin/i), { target: { value: '1234' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /start our bookshelf/i }));
+
+    // Shows clear recovery alert and "Continue to app" option
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/Éva/);
+    expect(screen.getByRole('button', { name: /continue to app/i })).toBeInTheDocument();
+
+    // Retry setup: must NOT call createProfile for parent again (only 1 parent + 2nd attempt for kid = 3 total)
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+
+    await waitFor(() => {
+      expect(mockedApi.setPin).toHaveBeenCalledWith('1234');
+    });
+    expect(mockedApi.createProfile).toHaveBeenCalledTimes(3);
+    expect(mockedApi.createProfile.mock.calls.map((c) => c[0].role)).toEqual([
+      'parent',
+      'kid',
+      'kid',
+    ]);
+
+    expect(await screen.findByRole('button', { name: /^shelf$/i })).toBeInTheDocument();
+  });
+
+  it('allows entering the app via Continue to app after partial onboarding failure', async () => {
+    const parentProfile: Profile = {
+      id: 'parent-1',
+      name: 'Éva',
+      avatarId: 'reader',
+      role: 'parent',
+      themeId: 'space',
+      readingLanguages: ['en'],
+      createdAt: '2026-12-15T10:00:00.000Z',
+    };
+
+    mockedApi.getProfiles
+      .mockResolvedValueOnce({ profiles: [] })
+      .mockResolvedValue({ profiles: [parentProfile] });
+    mockedApi.createProfile.mockResolvedValueOnce({ profile: parentProfile });
+    mockedApi.setPin.mockRejectedValueOnce(new Error('PIN save failed'));
+
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: /welcome to family bookshelf/i })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/parent name/i), { target: { value: 'Éva' } });
+    fireEvent.change(screen.getByLabelText(/optional parent pin/i), { target: { value: '1234' } });
+    fireEvent.click(screen.getByRole('button', { name: /start our bookshelf/i }));
+
+    const continueBtn = await screen.findByRole('button', { name: /continue to app/i });
+    fireEvent.click(continueBtn);
+
+    expect(await screen.findByRole('button', { name: /^shelf$/i })).toBeInTheDocument();
+    expect(mockedApi.createProfile).toHaveBeenCalledTimes(1);
   });
 });

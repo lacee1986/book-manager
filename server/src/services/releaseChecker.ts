@@ -8,7 +8,13 @@ import {
   normalizeIsbn,
   normalizeText,
 } from '@family-bookshelf/shared';
+import {
+  authorMatchKeys,
+  authorsCompatible,
+  canonicalAuthorKey,
+} from './authorMatch.js';
 import { fetchAuthorRecentWorks as fetchGoogleAuthorRecentWorks } from './providers/googleBooks.js';
+import { formatProviderErrorMessage } from './providers/normalize.js';
 import {
   type RecentWorkCandidate,
   fetchAuthorRecentWorks as fetchOpenLibraryAuthorRecentWorks,
@@ -80,29 +86,7 @@ export function parseProfileLanguages(raw: string): string[] {
   return parsed.length > 0 ? Array.from(new Set(parsed)) : ['en'];
 }
 
-export function authorMatchKeys(author: string): string[] {
-  const exact = normalizeAuthorKey(author);
-  if (!exact) {
-    return [];
-  }
-  const sortedTokens = exact.split(' ').filter(Boolean).sort().join(' ');
-  return sortedTokens && sortedTokens !== exact ? [exact, sortedTokens] : [exact];
-}
-
-export function authorsCompatible(a: string[], b: string[]): boolean {
-  if (a.length === 0 || b.length === 0) {
-    return true;
-  }
-  const keysA = new Set(a.flatMap(authorMatchKeys));
-  for (const author of b) {
-    for (const key of authorMatchKeys(author)) {
-      if (keysA.has(key)) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
+export { authorMatchKeys, authorsCompatible, canonicalAuthorKey };
 
 export function isLanguageAllowed(
   candidateLanguage: string | null | undefined,
@@ -230,10 +214,6 @@ function deduplicateRecentWorks(works: RecentWorkCandidate[]): RecentWorkCandida
   return merged;
 }
 
-function errorMessage(reason: unknown): string {
-  return reason instanceof Error && reason.message ? reason.message : 'Request failed';
-}
-
 /**
  * Fetches recent works by an author across Open Library and Google Books with 6h api_cache reuse.
  */
@@ -271,7 +251,7 @@ export async function fetchAuthorWorksWithCache(
     combined.push(...olSettled.value);
   } else {
     warnings.push(
-      `Open Library author lookup unavailable for "${authorName}": ${errorMessage(olSettled.reason)}`
+      `Open Library author lookup unavailable for "${authorName}": ${formatProviderErrorMessage(olSettled.reason)}`
     );
   }
 
@@ -279,7 +259,7 @@ export async function fetchAuthorWorksWithCache(
     combined.push(...gbSettled.value);
   } else {
     warnings.push(
-      `Google Books author lookup unavailable for "${authorName}": ${errorMessage(gbSettled.reason)}`
+      `Google Books author lookup unavailable for "${authorName}": ${formatProviderErrorMessage(gbSettled.reason)}`
     );
   }
 
@@ -416,19 +396,21 @@ function isRecentOrUpcomingRelease(
 
 /**
  * Derives watched authors from owned books and merges explicit follow/mute overrides.
+ * Token-equivalent author orders (e.g. "Molnár Ferenc" vs "Ferenc Molnár") coalesce into one entry.
  */
 export function getWatchedAuthors(db: DatabaseSync, profileId: string): WatchedAuthor[] {
   const ownedRows = db
     .prepare(`SELECT authors_json FROM books WHERE profile_id = ? AND placement = 'owned'`)
     .all(profileId) as unknown as OwnedBookAuthorRow[];
 
-  const autoAuthors = new Map<string, string>();
+  const autoAuthors = new Map<string, { authorKey: string; authorName: string }>();
   for (const row of ownedRows) {
     for (const rawName of parseStringArrayJson(row.authors_json)) {
       const trimmed = rawName.trim();
-      const key = normalizeAuthorKey(trimmed);
-      if (key && !autoAuthors.has(key)) {
-        autoAuthors.set(key, trimmed);
+      const authorKey = normalizeAuthorKey(trimmed);
+      const groupKey = canonicalAuthorKey(trimmed);
+      if (authorKey && groupKey && !autoAuthors.has(groupKey)) {
+        autoAuthors.set(groupKey, { authorKey, authorName: trimmed });
       }
     }
   }
@@ -442,21 +424,23 @@ export function getWatchedAuthors(db: DatabaseSync, profileId: string): WatchedA
     .all(profileId) as unknown as WatchedAuthorRow[];
 
   const merged = new Map<string, WatchedAuthor>();
-  for (const [authorKey, authorName] of autoAuthors.entries()) {
-    merged.set(authorKey, {
+  for (const [groupKey, entry] of autoAuthors.entries()) {
+    merged.set(groupKey, {
       profileId,
-      authorKey,
-      authorName,
+      authorKey: entry.authorKey,
+      authorName: entry.authorName,
       mode: 'follow',
       isAuto: true,
     });
   }
 
   for (const row of overrideRows) {
-    const isAuto = autoAuthors.has(row.author_key);
-    merged.set(row.author_key, {
+    const groupKey = canonicalAuthorKey(row.author_name || row.author_key) || row.author_key;
+    const autoEntry = autoAuthors.get(groupKey);
+    const isAuto = Boolean(autoEntry);
+    merged.set(groupKey, {
       profileId: row.profile_id,
-      authorKey: row.author_key,
+      authorKey: autoEntry?.authorKey ?? row.author_key,
       authorName: row.author_name,
       mode: row.mode,
       isAuto: row.mode === 'mute' ? isAuto : false,
@@ -495,8 +479,9 @@ export async function runReleaseCheck(
   const uniqueAuthors = new Map<string, string>();
   for (const plan of profilePlans) {
     for (const author of plan.followedAuthors) {
-      if (!uniqueAuthors.has(author.authorKey)) {
-        uniqueAuthors.set(author.authorKey, author.authorName);
+      const groupKey = canonicalAuthorKey(author.authorName) || author.authorKey;
+      if (!uniqueAuthors.has(groupKey)) {
+        uniqueAuthors.set(groupKey, author.authorName);
       }
     }
   }
@@ -504,12 +489,12 @@ export async function runReleaseCheck(
   const worksByAuthor = new Map<string, RecentWorkCandidate[]>();
   const warnings: string[] = [];
 
-  for (const [authorKey, authorName] of uniqueAuthors.entries()) {
+  for (const [groupKey, authorName] of uniqueAuthors.entries()) {
     const res = await fetchAuthorWorksWithCache(db, authorName, {
       apiKey: opts?.apiKey,
       fetchFn: opts?.fetchFn,
     });
-    worksByAuthor.set(authorKey, res.works);
+    worksByAuthor.set(groupKey, res.works);
     warnings.push(...res.warnings);
   }
 
@@ -549,7 +534,8 @@ export async function runReleaseCheck(
     }
 
     for (const author of plan.followedAuthors) {
-      const works = worksByAuthor.get(author.authorKey) ?? [];
+      const groupKey = canonicalAuthorKey(author.authorName) || author.authorKey;
+      const works = worksByAuthor.get(groupKey) ?? [];
       for (const work of works) {
         if (work.authors.length > 0 && !authorsCompatible([author.authorName], work.authors)) {
           continue;

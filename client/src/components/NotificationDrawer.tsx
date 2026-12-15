@@ -9,6 +9,7 @@ export interface NotificationDrawerProps {
   onClose: () => void;
   onUnreadCountChange?: (count: number) => void;
   onWishlistAdded?: () => void;
+  onNotificationsChanged?: () => void;
 }
 
 function NotificationCover({ title, coverUrl }: { title: string; coverUrl: string | null }) {
@@ -54,6 +55,7 @@ export function NotificationDrawer({
   onClose,
   onUnreadCountChange,
   onWishlistAdded,
+  onNotificationsChanged,
 }: NotificationDrawerProps) {
   const { activeProfile } = useProfile();
   const titleId = useId();
@@ -71,6 +73,8 @@ export function NotificationDrawer({
   onUnreadCountChangeRef.current = onUnreadCountChange;
   const onWishlistAddedRef = useRef(onWishlistAdded);
   onWishlistAddedRef.current = onWishlistAdded;
+  const onNotificationsChangedRef = useRef(onNotificationsChanged);
+  onNotificationsChangedRef.current = onNotificationsChanged;
 
   const profileId = activeProfile?.id;
 
@@ -135,6 +139,7 @@ export function NotificationDrawer({
       );
       setNotifications(next);
       onUnreadCountChangeRef.current?.(next.filter((entry) => !entry.isRead).length);
+      onNotificationsChangedRef.current?.();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Could not mark notification as read');
     } finally {
@@ -151,6 +156,7 @@ export function NotificationDrawer({
       const next = notifications.filter((entry) => entry.id !== item.id);
       setNotifications(next);
       onUnreadCountChangeRef.current?.(next.filter((entry) => !entry.isRead).length);
+      onNotificationsChangedRef.current?.();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Could not dismiss notification');
     } finally {
@@ -159,7 +165,7 @@ export function NotificationDrawer({
   };
 
   const handleMarkAllRead = async () => {
-    if (markingAll || unreadCount === 0) return;
+    if (busyId || markingAll || unreadCount === 0) return;
     setMarkingAll(true);
     setActionError(null);
     try {
@@ -167,6 +173,7 @@ export function NotificationDrawer({
       const next = notifications.map((entry) => ({ ...entry, isRead: true }));
       setNotifications(next);
       onUnreadCountChangeRef.current?.(0);
+      onNotificationsChangedRef.current?.();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Could not mark all notifications as read');
     } finally {
@@ -243,7 +250,7 @@ export function NotificationDrawer({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              disabled={unreadCount === 0 || markingAll}
+              disabled={unreadCount === 0 || Boolean(busyId) || markingAll}
               onClick={() => void handleMarkAllRead()}
               className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold transition disabled:opacity-45"
               style={{
@@ -314,7 +321,6 @@ export function NotificationDrawer({
             <ul className="space-y-3">
               {notifications.map((item) => {
                 const isAdded = Boolean(addedIds[item.id]);
-                const isBusy = busyId === item.id;
 
                 return (
                   <li
@@ -372,7 +378,7 @@ export function NotificationDrawer({
                         <div className="flex flex-wrap items-center gap-1.5 pt-1">
                           <button
                             type="button"
-                            disabled={isAdded || isBusy || markingAll}
+                            disabled={isAdded || Boolean(busyId) || markingAll}
                             onClick={() => void handleAddToWishlist(item)}
                             className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition disabled:opacity-60"
                             style={{
@@ -394,7 +400,7 @@ export function NotificationDrawer({
                           {!item.isRead && (
                             <button
                               type="button"
-                              disabled={isBusy || markingAll}
+                              disabled={Boolean(busyId) || markingAll}
                               onClick={() => void handleMarkRead(item)}
                               className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition disabled:opacity-50"
                               style={{
@@ -410,7 +416,7 @@ export function NotificationDrawer({
 
                           <button
                             type="button"
-                            disabled={isBusy || markingAll}
+                            disabled={Boolean(busyId) || markingAll}
                             onClick={() => void handleDismiss(item)}
                             className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition disabled:opacity-50"
                             style={{

@@ -177,4 +177,43 @@ describe('Cover Upload, Caching & Safe Serving', () => {
       cacheRemoteCover(coversDir, 'https://example.com/error.html', fetchHtml)
     ).resolves.toBeNull();
   });
+
+  it('aborts and returns null when chunked stream without Content-Length exceeds 5 MB', async () => {
+    let chunksPulled = 0;
+    let streamCancelled = false;
+    const oneMbChunk = Buffer.alloc(1024 * 1024, 0xaa);
+    TINY_JPEG.copy(oneMbChunk, 0);
+
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        chunksPulled += 1;
+        if (chunksPulled > 20) {
+          controller.close();
+          return;
+        }
+        controller.enqueue(new Uint8Array(oneMbChunk));
+      },
+      cancel() {
+        streamCancelled = true;
+      },
+    });
+
+    const fetchChunkedOversize = vi.fn<typeof fetch>(async () => {
+      return new Response(stream, {
+        status: 200,
+        headers: { 'Content-Type': 'image/jpeg' },
+      });
+    });
+
+    const result = await cacheRemoteCover(
+      coversDir,
+      'https://example.com/oversized-stream.jpg',
+      fetchChunkedOversize
+    );
+
+    expect(result).toBeNull();
+    expect(streamCancelled).toBe(true);
+    expect(chunksPulled).toBeLessThanOrEqual(7);
+    expect(fs.existsSync(coversDir) ? fs.readdirSync(coversDir) : []).toEqual([]);
+  });
 });

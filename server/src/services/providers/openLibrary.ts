@@ -1,4 +1,4 @@
-import { type BookCandidate, normalizeIsbn } from '@family-bookshelf/shared';
+import { type BookCandidate, normalizeIsbn, normalizeText } from '@family-bookshelf/shared';
 import { extractUniqueStrings, normalizeLanguageCode } from './normalize.js';
 
 const DEFAULT_TIMEOUT_MS = 6000;
@@ -46,6 +46,12 @@ interface OpenLibrarySubjectResponse {
   works?: unknown;
 }
 
+interface OpenLibraryEditionRecord {
+  title?: unknown;
+  languages?: unknown;
+  works?: unknown;
+}
+
 export function normalizeWorkKey(rawKey: unknown): string | null {
   if (typeof rawKey !== 'string') {
     return null;
@@ -66,9 +72,9 @@ export function normalizeWorkKey(rawKey: unknown): string | null {
 
 function extractIsbns(
   rawIsbns: unknown,
-  fallbackIsbn13?: string
+  pinnedIsbn13?: string
 ): { isbn13: string | null; isbn10: string | null } {
-  let isbn13: string | null = null;
+  let isbn13: string | null = pinnedIsbn13 ?? null;
   let isbn10: string | null = null;
 
   if (Array.isArray(rawIsbns)) {
@@ -77,13 +83,15 @@ function extractIsbns(
         continue;
       }
       const cleaned = entry.replace(/[\s-]/g, '').toUpperCase();
-      if (cleaned.length === 13 && !isbn13) {
+      if (cleaned.length === 13 && !pinnedIsbn13 && !isbn13) {
         const normalized = normalizeIsbn(cleaned);
         if (normalized) {
           isbn13 = normalized;
         }
       } else if (cleaned.length === 10 && /^\d{9}[\dX]$/.test(cleaned) && !isbn10) {
-        isbn10 = cleaned;
+        if (!pinnedIsbn13 || normalizeIsbn(cleaned) === pinnedIsbn13) {
+          isbn10 = cleaned;
+        }
       }
     }
   }
@@ -91,26 +99,46 @@ function extractIsbns(
   if (!isbn13 && isbn10) {
     isbn13 = normalizeIsbn(isbn10);
   }
-  if (!isbn13 && fallbackIsbn13) {
-    isbn13 = fallbackIsbn13;
-  }
 
   return { isbn13, isbn10 };
 }
 
-function extractLanguage(rawLanguage: unknown): string | null {
+function extractLanguage(rawLanguage: unknown, strictSingle = false): string | null {
   if (typeof rawLanguage === 'string') {
     return normalizeLanguageCode(rawLanguage);
   }
   if (Array.isArray(rawLanguage)) {
+    const distinct = new Set<string>();
     for (const item of rawLanguage) {
       const normalized = normalizeLanguageCode(item);
       if (normalized) {
-        return normalized;
+        distinct.add(normalized);
+      }
+    }
+    if (strictSingle && distinct.size > 1) {
+      return null;
+    }
+    return distinct.values().next().value ?? null;
+  }
+  return null;
+}
+
+function extractEditionLanguage(rawLanguages: unknown): string | null {
+  if (!Array.isArray(rawLanguages)) {
+    return null;
+  }
+  const normalizedValues: string[] = [];
+  for (const entry of rawLanguages) {
+    if (typeof entry === 'string') {
+      normalizedValues.push(entry);
+    } else if (entry && typeof entry === 'object' && 'key' in entry) {
+      const key = (entry as { key?: unknown }).key;
+      if (typeof key === 'string') {
+        normalizedValues.push(key);
       }
     }
   }
-  return null;
+  return extractLanguage(normalizedValues, true);
 }
 
 function extractCoverUrl(
@@ -163,12 +191,15 @@ function extractPublishedDate(doc: OpenLibraryDoc, publishedYear: number | null)
   return publishedYear !== null ? String(publishedYear) : null;
 }
 
-function mapDocToCandidate(doc: OpenLibraryDoc, fallbackIsbn13?: string): RecentWorkCandidate | null {
+function mapDocToCandidate(
+  doc: OpenLibraryDoc,
+  opts?: { pinnedIsbn13?: string; strictSingleLanguage?: boolean }
+): RecentWorkCandidate | null {
   if (typeof doc.title !== 'string' || !doc.title.trim()) {
     return null;
   }
 
-  const { isbn13, isbn10 } = extractIsbns(doc.isbn, fallbackIsbn13);
+  const { isbn13, isbn10 } = extractIsbns(doc.isbn, opts?.pinnedIsbn13);
   const publishedYear =
     typeof doc.first_publish_year === 'number' && Number.isInteger(doc.first_publish_year)
       ? doc.first_publish_year
@@ -181,7 +212,7 @@ function mapDocToCandidate(doc: OpenLibraryDoc, fallbackIsbn13?: string): Recent
     isbn13,
     isbn10,
     workKey: normalizeWorkKey(doc.key),
-    language: extractLanguage(doc.language),
+    language: extractLanguage(doc.language, Boolean(opts?.strictSingleLanguage)),
     seriesName: null,
     seriesNumber: null,
     coverUrl: extractCoverUrl(doc.cover_i, doc.cover_edition_key),
@@ -259,7 +290,10 @@ async function fetchOpenLibraryJson<T>(
   return (await response.json()) as T;
 }
 
-function mapSearchDocs(docs: unknown): RecentWorkCandidate[] {
+function mapSearchDocs(
+  docs: unknown,
+  opts?: { strictSingleLanguage?: boolean }
+): RecentWorkCandidate[] {
   if (!Array.isArray(docs)) {
     return [];
   }
@@ -268,7 +302,9 @@ function mapSearchDocs(docs: unknown): RecentWorkCandidate[] {
     if (!rawDoc || typeof rawDoc !== 'object') {
       continue;
     }
-    const mapped = mapDocToCandidate(rawDoc as OpenLibraryDoc);
+    const mapped = mapDocToCandidate(rawDoc as OpenLibraryDoc, {
+      strictSingleLanguage: opts?.strictSingleLanguage,
+    });
     if (mapped) {
       candidates.push(mapped);
     }
@@ -290,7 +326,7 @@ export async function searchOpenLibrary(
 
   const url = `https://openlibrary.org/search.json?q=${encodeURIComponent(trimmed)}&limit=20&fields=${SEARCH_FIELDS}`;
   const data = await fetchOpenLibraryJson<OpenLibrarySearchResponse>(url, opts);
-  return mapSearchDocs(data.docs);
+  return mapSearchDocs(data.docs, { strictSingleLanguage: true });
 }
 
 /**
@@ -316,7 +352,44 @@ export async function lookupOpenLibraryIsbn(
     return null;
   }
 
-  return mapDocToCandidate(first as OpenLibraryDoc, normalized);
+  const candidate = mapDocToCandidate(first as OpenLibraryDoc, {
+    pinnedIsbn13: normalized,
+    strictSingleLanguage: true,
+  });
+  if (!candidate) {
+    return null;
+  }
+
+  if (candidate.language === null) {
+    try {
+      const edition = await fetchOpenLibraryJson<OpenLibraryEditionRecord>(
+        `https://openlibrary.org/isbn/${encodeURIComponent(normalized)}.json`,
+        opts
+      );
+      const editionLanguage = extractEditionLanguage(edition.languages);
+      if (editionLanguage) {
+        candidate.language = editionLanguage;
+      }
+      if (typeof edition.title === 'string' && edition.title.trim()) {
+        candidate.title = edition.title.trim();
+      }
+      if (!candidate.workKey && Array.isArray(edition.works)) {
+        for (const entry of edition.works) {
+          if (entry && typeof entry === 'object' && 'key' in entry) {
+            const workKey = normalizeWorkKey((entry as { key?: unknown }).key);
+            if (workKey) {
+              candidate.workKey = workKey;
+              break;
+            }
+          }
+        }
+      }
+    } catch {
+      // Best-effort edition enrichment; keep search result with pinned ISBN and language: null
+    }
+  }
+
+  return candidate;
 }
 
 /**
@@ -348,11 +421,7 @@ export async function fetchSubjectBooks(
     return [];
   }
 
-  const slug =
-    trimmed
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '_')
-      .replace(/^_+|_+$/g, '') || trimmed.toLowerCase();
+  const slug = normalizeText(trimmed).replace(/\s+/g, '_') || trimmed.toLowerCase();
   const limit = opts?.limit ?? 20;
   const url = `https://openlibrary.org/subjects/${encodeURIComponent(slug)}.json?limit=${limit}`;
   const data = await fetchOpenLibraryJson<OpenLibrarySubjectResponse>(url, opts);

@@ -21,11 +21,12 @@ import {
   type WatchedAuthor,
 } from '@family-bookshelf/shared';
 import { useProfile } from '../context/ProfileContext';
-import { ApiError, api } from '../lib/api';
+import { ApiError, api, type CreateBookInput } from '../lib/api';
 import { CelebrationPop } from './CelebrationPop';
 
 export interface DiscoverViewProps {
   onWishlistAdded?: () => void;
+  refreshSignal?: number;
 }
 
 type SuggestionRailKey = 'nextInSeries' | 'moreByAuthors' | 'becauseYouRead';
@@ -90,9 +91,15 @@ interface WatchedAuthorsPanelProps {
   open: boolean;
   profileId: string;
   onClose: () => void;
+  onAuthorsChanged?: () => void;
 }
 
-function WatchedAuthorsPanel({ open, profileId, onClose }: WatchedAuthorsPanelProps) {
+function WatchedAuthorsPanel({
+  open,
+  profileId,
+  onClose,
+  onAuthorsChanged,
+}: WatchedAuthorsPanelProps) {
   const titleId = useId();
   const addInputId = useId();
 
@@ -101,6 +108,10 @@ function WatchedAuthorsPanel({ open, profileId, onClose }: WatchedAuthorsPanelPr
   const [error, setError] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [newAuthorName, setNewAuthorName] = useState('');
+  const profileIdRef = useRef(profileId);
+  profileIdRef.current = profileId;
+  const onAuthorsChangedRef = useRef(onAuthorsChanged);
+  onAuthorsChangedRef.current = onAuthorsChanged;
 
   const loadAuthors = useCallback(async () => {
     setLoading(true);
@@ -137,12 +148,16 @@ function WatchedAuthorsPanel({ open, profileId, onClose }: WatchedAuthorsPanelPr
 
   const updateMode = async (authorName: string, mode: 'follow' | 'mute' | 'reset', key: string) => {
     if (busyKey) return;
+    const targetProfileId = profileId;
     setBusyKey(key);
     setError(null);
     try {
-      const res = await api.setWatchedAuthor(profileId, authorName, mode);
+      const res = await api.setWatchedAuthor(targetProfileId, authorName, mode);
+      if (profileIdRef.current !== targetProfileId) return;
       setAuthors(res.watchedAuthors);
+      onAuthorsChangedRef.current?.();
     } catch (err) {
+      if (profileIdRef.current !== targetProfileId) return;
       setError(err instanceof Error ? err.message : 'Could not update author preference');
     } finally {
       setBusyKey(null);
@@ -153,13 +168,17 @@ function WatchedAuthorsPanel({ open, profileId, onClose }: WatchedAuthorsPanelPr
     event.preventDefault();
     const trimmed = newAuthorName.trim();
     if (!trimmed || busyKey) return;
+    const targetProfileId = profileId;
     setBusyKey('__new__');
     setError(null);
     try {
-      const res = await api.setWatchedAuthor(profileId, trimmed, 'follow');
+      const res = await api.setWatchedAuthor(targetProfileId, trimmed, 'follow');
+      if (profileIdRef.current !== targetProfileId) return;
       setAuthors(res.watchedAuthors);
       setNewAuthorName('');
+      onAuthorsChangedRef.current?.();
     } catch (err) {
+      if (profileIdRef.current !== targetProfileId) return;
       setError(err instanceof Error ? err.message : 'Could not follow author');
     } finally {
       setBusyKey(null);
@@ -356,7 +375,7 @@ function WatchedAuthorsPanel({ open, profileId, onClose }: WatchedAuthorsPanelPr
  * Discover view featuring New Releases from watched authors and three explainable,
  * metadata-driven suggestion rails with wishlist actions and author mute controls.
  */
-export function DiscoverView({ onWishlistAdded }: DiscoverViewProps) {
+export function DiscoverView({ onWishlistAdded, refreshSignal }: DiscoverViewProps) {
   const { activeProfile } = useProfile();
 
   const [discover, setDiscover] = useState<DiscoverResponse>({
@@ -378,11 +397,16 @@ export function DiscoverView({ onWishlistAdded }: DiscoverViewProps) {
   onWishlistAddedRef.current = onWishlistAdded;
 
   const profileId = activeProfile?.id;
+  const activeProfileIdRef = useRef(profileId);
+  activeProfileIdRef.current = profileId;
+  const prevRefreshSignalRef = useRef(refreshSignal);
 
-  const loadDiscover = useCallback(async () => {
+  const loadDiscover = useCallback(async (opts?: { silent?: boolean }) => {
     if (!profileId) return;
     const reqId = ++requestRef.current;
-    setLoading(true);
+    if (!opts?.silent) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const res = await api.getDiscover(profileId);
@@ -390,7 +414,9 @@ export function DiscoverView({ onWishlistAdded }: DiscoverViewProps) {
       setDiscover(res);
     } catch (err) {
       if (reqId !== requestRef.current) return;
-      setError(err instanceof Error ? err.message : 'Failed to load Discover suggestions');
+      if (!opts?.silent) {
+        setError(err instanceof Error ? err.message : 'Failed to load Discover suggestions');
+      }
     } finally {
       if (reqId === requestRef.current) {
         setLoading(false);
@@ -406,63 +432,34 @@ export function DiscoverView({ onWishlistAdded }: DiscoverViewProps) {
     void loadDiscover();
   }, [loadDiscover]);
 
+  useEffect(() => {
+    if (prevRefreshSignalRef.current !== refreshSignal) {
+      prevRefreshSignalRef.current = refreshSignal;
+      void loadDiscover({ silent: true });
+    }
+  }, [refreshSignal, loadDiscover]);
+
   if (!activeProfile) {
     return null;
   }
 
-  const handleAddSuggestionToWishlist = async (item: SuggestionItem) => {
+  const addToWishlist = async (key: string, payload: CreateBookInput, title: string) => {
     if (busyKey) return;
-    setBusyKey(item.suggestionKey);
-    setActionError(null);
-    try {
-      await api.createBook(activeProfile.id, {
-        title: item.title,
-        authors: item.authors,
-        placement: 'wishlist',
-        readingStatus: 'unread',
-        isbn13: item.isbn13,
-        workKey: item.workKey,
-        language: item.language,
-        seriesName: item.seriesName,
-        seriesNumber: item.seriesNumber,
-        coverUrl: item.coverUrl,
-        publishedYear: item.publishedYear,
-        subjects: item.subjects,
-      });
-      setAddedKeys((prev) => ({ ...prev, [item.suggestionKey]: true }));
-      setCelebrationMessage(`"${item.title}" added to your wishlist!`);
-      onWishlistAddedRef.current?.();
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
-        setAddedKeys((prev) => ({ ...prev, [item.suggestionKey]: true }));
-      } else {
-        setActionError(err instanceof Error ? err.message : 'Could not add book to wishlist');
-      }
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
-  const handleAddReleaseToWishlist = async (release: NotificationItem) => {
-    const key = `release:${release.id}`;
-    if (busyKey) return;
+    const targetProfileId = activeProfile.id;
     setBusyKey(key);
     setActionError(null);
     try {
-      await api.createBook(activeProfile.id, {
-        title: release.title,
-        authors: release.authorName ? [release.authorName] : [],
+      await api.createBook(targetProfileId, {
+        ...payload,
         placement: 'wishlist',
         readingStatus: 'unread',
-        isbn13: release.isbn13,
-        workKey: release.workKey,
-        language: release.language,
-        coverUrl: release.coverUrl,
       });
+      if (activeProfileIdRef.current !== targetProfileId) return;
       setAddedKeys((prev) => ({ ...prev, [key]: true }));
-      setCelebrationMessage(`"${release.title}" added to your wishlist!`);
+      setCelebrationMessage(`"${title}" added to your wishlist!`);
       onWishlistAddedRef.current?.();
     } catch (err) {
+      if (activeProfileIdRef.current !== targetProfileId) return;
       if (err instanceof ApiError && err.status === 409) {
         setAddedKeys((prev) => ({ ...prev, [key]: true }));
       } else {
@@ -473,8 +470,43 @@ export function DiscoverView({ onWishlistAdded }: DiscoverViewProps) {
     }
   };
 
+  const handleAddSuggestionToWishlist = (item: SuggestionItem) =>
+    addToWishlist(
+      item.suggestionKey,
+      {
+        title: item.title,
+        authors: item.authors,
+        isbn13: item.isbn13,
+        workKey: item.workKey,
+        language: item.language,
+        seriesName: item.seriesName,
+        seriesNumber: item.seriesNumber,
+        coverUrl: item.coverUrl,
+        publishedYear: item.publishedYear,
+        subjects: item.subjects,
+      },
+      item.title
+    );
+
+  const handleAddReleaseToWishlist = (release: NotificationItem) =>
+    addToWishlist(
+      `release:${release.id}`,
+      {
+        title: release.title,
+        authors: release.authorName ? [release.authorName] : [],
+        isbn13: release.isbn13,
+        workKey: release.workKey,
+        language: release.language,
+        coverUrl: release.coverUrl,
+      },
+      release.title
+    );
+
   const handleDismissSuggestion = async (railKey: SuggestionRailKey, item: SuggestionItem) => {
-    const previousRail = discover[railKey];
+    const targetProfileId = activeProfile.id;
+    const originalIndex = discover[railKey].findIndex(
+      (entry) => entry.suggestionKey === item.suggestionKey
+    );
     setActionError(null);
     setDiscover((prev) => ({
       ...prev,
@@ -482,12 +514,24 @@ export function DiscoverView({ onWishlistAdded }: DiscoverViewProps) {
     }));
 
     try {
-      await api.dismissSuggestion(activeProfile.id, item.suggestionKey);
+      await api.dismissSuggestion(targetProfileId, item.suggestionKey);
     } catch (err) {
-      setDiscover((prev) => ({
-        ...prev,
-        [railKey]: previousRail,
-      }));
+      if (activeProfileIdRef.current !== targetProfileId) {
+        return;
+      }
+      setDiscover((prev) => {
+        if (prev[railKey].some((entry) => entry.suggestionKey === item.suggestionKey)) {
+          return prev;
+        }
+        const nextRail = [...prev[railKey]];
+        const insertAt =
+          originalIndex >= 0 ? Math.min(originalIndex, nextRail.length) : nextRail.length;
+        nextRail.splice(insertAt, 0, item);
+        return {
+          ...prev,
+          [railKey]: nextRail,
+        };
+      });
       setActionError(err instanceof Error ? err.message : 'Could not dismiss suggestion');
     }
   };
@@ -779,6 +823,7 @@ export function DiscoverView({ onWishlistAdded }: DiscoverViewProps) {
         open={authorsPanelOpen}
         profileId={activeProfile.id}
         onClose={() => setAuthorsPanelOpen(false)}
+        onAuthorsChanged={() => void loadDiscover({ silent: true })}
       />
 
       {celebrationMessage && (

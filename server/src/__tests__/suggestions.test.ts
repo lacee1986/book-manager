@@ -316,4 +316,45 @@ describe('Built-in Suggestions, Discover Routes & PIN-Gated Release Check', () =
     expect(validPin.status).toBe(200);
     expect(await validPin.json()).toMatchObject({ createdCount: 3 });
   });
+
+  it('normalizes Hungarian subject diacritics into ASCII Open Library subject slugs for Because You Read', async () => {
+    seedBook(db, {
+      id: 'b-history',
+      profileId: 'leo',
+      placement: 'owned',
+      readingStatus: 'finished',
+      title: 'Egri csillagok',
+      authors: ['Gárdonyi Géza'],
+      isbn13: '9789631188882',
+      workKey: '/works/OL99999W',
+      language: 'hu',
+      subjects: ['Történelem'],
+      rating: 5,
+    });
+
+    const calledUrls: string[] = [];
+    const mockFetch = vi.fn(async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      calledUrls.push(url);
+      if (url.includes('openlibrary.org/subjects/')) {
+        return jsonResponse({
+          works: [
+            {
+              key: '/works/OL77777W',
+              title: 'A kőszívű ember fiai',
+              authors: [{ name: 'Jókai Mór' }],
+              language: ['hun'],
+              first_publish_year: 1869,
+            },
+          ],
+        });
+      }
+      return jsonResponse({ docs: [], items: [] });
+    }) as unknown as typeof fetch;
+
+    const suggestions = await getSuggestionsForProfile(db, 'leo', { fetchFn: mockFetch });
+    expect(calledUrls.some((url) => url.includes('/subjects/tortenelem.json'))).toBe(true);
+    expect(calledUrls.some((url) => url.includes('t_rt_nelem'))).toBe(false);
+    expect(suggestions.becauseYouRead.map((item) => item.title)).toContain('A kőszívű ember fiai');
+  });
 });

@@ -277,7 +277,8 @@ export function BarcodeScanner({ onIsbnDetected }: BarcodeScannerProps) {
             <input
               id={isbnInputId}
               type="text"
-              inputMode="numeric"
+              inputMode="text"
+              autoCapitalize="characters"
               value={isbnInput}
               onChange={(e) => {
                 setIsbnInput(e.target.value);

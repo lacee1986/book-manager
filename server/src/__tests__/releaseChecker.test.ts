@@ -544,4 +544,87 @@ describe('Author New-Release Checker & Notifications', () => {
       { title: 'Genuine 2026 Release', published_date: '2026-06-15' },
     ]);
   });
+
+  it('coalesces Hungarian Family Given vs Given Family author orders in watched authors and mute overrides', async () => {
+    seedBook(db, {
+      id: 'b-hu-order-1',
+      profileId: 'leo',
+      placement: 'owned',
+      title: 'A Pál utcai fiúk',
+      authors: ['Molnár Ferenc'],
+      language: 'hu',
+    });
+    seedBook(db, {
+      id: 'b-hu-order-2',
+      profileId: 'leo',
+      placement: 'owned',
+      title: 'Az éhes város',
+      authors: ['Ferenc Molnár'],
+      language: 'hu',
+    });
+
+    const watched = getWatchedAuthors(db, 'leo');
+    expect(watched).toHaveLength(1);
+    expect(watched[0]).toMatchObject({
+      mode: 'follow',
+      isAuto: true,
+    });
+
+    const config = loadConfig({ DATA_DIR: '/tmp/fb-hu-author-test' });
+    const app = createApp({ db, config });
+    const muteRes = await app.request('/api/profiles/leo/watched-authors', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ authorName: 'Ferenc Molnár', mode: 'mute' }),
+    });
+    expect(muteRes.status).toBe(200);
+    const muteBody = await muteRes.json();
+    expect(muteBody.watchedAuthors).toHaveLength(1);
+    expect(muteBody.watchedAuthors[0]).toMatchObject({
+      mode: 'mute',
+      isAuto: true,
+    });
+
+    const mockFetch = vi.fn() as unknown as typeof fetch;
+    const releaseRes = await runReleaseCheck(db, {
+      profileId: 'leo',
+      fetchFn: mockFetch,
+      now: fixedNow,
+    });
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(releaseRes.createdCount).toBe(0);
+  });
+
+  it('redacts Google Books API key from release check warnings', async () => {
+    seedBook(db, {
+      id: 'b-warn-key',
+      profileId: 'leo',
+      placement: 'owned',
+      title: 'Percy 1',
+      authors: ['Rick Riordan'],
+      language: 'en',
+    });
+
+    const mockFetch = vi.fn(async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('openlibrary.org')) {
+        return jsonResponse({ docs: [] });
+      }
+      if (url.includes('googleapis.com/books/v1/volumes')) {
+        throw new Error(`HTTP error for ${url}`);
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as unknown as typeof fetch;
+
+    const result = await runReleaseCheck(db, {
+      profileId: 'leo',
+      apiKey: 'AIzaReleaseSecret999',
+      fetchFn: mockFetch,
+      now: fixedNow,
+    });
+
+    expect(result.warnings).toHaveLength(1);
+    expect(result.warnings[0]).not.toContain('AIzaReleaseSecret999');
+    expect(result.warnings[0]).toContain('key=[REDACTED]');
+  });
 });

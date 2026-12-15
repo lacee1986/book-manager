@@ -106,9 +106,7 @@ export function ManualBookForm({
 
   const handleCoverChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0] ?? null;
-    if (coverPreviewUrl && typeof URL.revokeObjectURL === 'function') {
-      URL.revokeObjectURL(coverPreviewUrl);
-    }
+    event.target.value = '';
     setCoverFile(file);
     setUploadedCover(null);
     if (file && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
@@ -517,7 +515,7 @@ export function ManualBookForm({
               <input
                 id={coverInputId}
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp"
                 onChange={handleCoverChange}
                 className="sr-only"
               />

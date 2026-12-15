@@ -13,6 +13,7 @@ import {
   normalizeIsbn,
   normalizeText,
 } from '@family-bookshelf/shared';
+import { cacheRemoteCover } from '../services/covers.js';
 import { annotateDuplicates } from '../services/duplicateGuard.js';
 
 interface ProfileRow {
@@ -246,7 +247,11 @@ function matchesSearchQuery(book: Book, row: BookRow, query: string): boolean {
 /**
  * Registers bookshelf, wishlist, got-it, and parent peek routes.
  */
-export function registerBookRoutes(app: Hono, db: DatabaseSync): void {
+export function registerBookRoutes(
+  app: Hono,
+  db: DatabaseSync,
+  opts?: { coversDir?: string; fetchFn?: typeof fetch }
+): void {
   app.get('/api/profiles/:profileId/books', (c) => {
     const profileId = c.req.param('profileId');
     if (!getProfileRow(db, profileId)) {
@@ -416,6 +421,40 @@ export function registerBookRoutes(app: Hono, db: DatabaseSync): void {
         409
       );
     }
+    if (
+      placement === 'wishlist' &&
+      (annotated.duplicate.status === 'wishlist' || annotated.duplicate.status === 'owned') &&
+      !allowDuplicate
+    ) {
+      return c.json(
+        {
+          error:
+            annotated.duplicate.status === 'owned'
+              ? 'Book is already on your shelf'
+              : 'Book is already on your wishlist',
+          duplicate: annotated.duplicate,
+        },
+        409
+      );
+    }
+
+    let localCoverFilename = localCoverRes.value;
+    if (
+      !localCoverFilename &&
+      coverUrlRes.value &&
+      /^https?:\/\//i.test(coverUrlRes.value) &&
+      opts?.coversDir &&
+      opts?.fetchFn
+    ) {
+      const cachedPath = await cacheRemoteCover(
+        opts.coversDir,
+        coverUrlRes.value,
+        opts.fetchFn
+      );
+      if (cachedPath?.startsWith('/api/covers/')) {
+        localCoverFilename = cachedPath.slice('/api/covers/'.length);
+      }
+    }
 
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
@@ -446,7 +485,7 @@ export function registerBookRoutes(app: Hono, db: DatabaseSync): void {
       seriesNameRes.value,
       seriesNumberRes.value,
       coverUrlRes.value,
-      localCoverRes.value,
+      localCoverFilename,
       descriptionRes.value,
       publishedYearRes.value,
       JSON.stringify(subjectsRes.value),

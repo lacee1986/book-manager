@@ -6,6 +6,7 @@ import {
   normalizeIsbn,
   normalizeText,
 } from '@family-bookshelf/shared';
+import { canonicalAuthorKey } from './authorMatch.js';
 import { fetchSubjectBooks, normalizeWorkKey } from './providers/openLibrary.js';
 import {
   type ProfileBookRecord,
@@ -198,7 +199,7 @@ function selectSeedAuthors(
   const mutedKeys = new Set(
     getWatchedAuthors(db, profileId)
       .filter((w) => w.mode === 'mute')
-      .map((w) => w.authorKey)
+      .map((w) => canonicalAuthorKey(w.authorName || w.authorKey) || w.authorKey)
   );
 
   const ranked = new Map<
@@ -210,7 +211,7 @@ function selectSeedAuthors(
     const score = bookAffinityScore(book);
     for (const rawAuthor of book.authors) {
       const authorName = rawAuthor.trim();
-      const authorKey = normalizeAuthorKey(authorName);
+      const authorKey = canonicalAuthorKey(authorName);
       if (!authorKey || mutedKeys.has(authorKey)) {
         continue;
       }

@@ -5,10 +5,10 @@ import {
   type BookPlacement,
   type DuplicateInfo,
   languageDisplayName,
-  normalizeAuthorKey,
   normalizeIsbn,
   normalizeText,
 } from '@family-bookshelf/shared';
+import { authorsCompatible } from './authorMatch.js';
 
 interface HouseholdBookRow {
   id: string;
@@ -31,7 +31,7 @@ interface NormalizedBookRecord {
   placement: BookPlacement;
   isbns: Set<string>;
   normalizedTitle: string;
-  authorKeys: string[];
+  authors: string[];
   workKey: string | null;
   language: string | null;
   canonicalLang: string | null;
@@ -40,7 +40,7 @@ interface NormalizedBookRecord {
 interface NormalizedCandidate {
   isbns: Set<string>;
   normalizedTitle: string;
-  authorKeys: string[];
+  authors: string[];
   workKey: string | null;
   canonicalLang: string | null;
 }
@@ -80,23 +80,23 @@ function extractIsbns(isbn13: string | null | undefined, isbn10: string | null |
   return isbns;
 }
 
-function parseAuthorKeys(authorsJson: string, fallbackKey: string): string[] {
+function parseAuthors(authorsJson: string, fallbackKey: string): string[] {
   try {
     const parsed = JSON.parse(authorsJson);
     if (Array.isArray(parsed)) {
-      const keys = parsed
+      const names = parsed
         .filter((item): item is string => typeof item === 'string')
-        .map((name) => normalizeAuthorKey(name))
+        .map((name) => name.trim())
         .filter(Boolean);
-      if (keys.length > 0) {
-        return keys;
+      if (names.length > 0) {
+        return names;
       }
     }
   } catch {
     // Fall through to fallbackKey
   }
-  const normalizedFallback = normalizeAuthorKey(fallbackKey);
-  return normalizedFallback ? [normalizedFallback] : [];
+  const trimmedFallback = fallbackKey.trim();
+  return trimmedFallback ? [trimmedFallback] : [];
 }
 
 function canonicalLanguage(language: string | null | undefined): string | null {
@@ -109,25 +109,6 @@ function canonicalLanguage(language: string | null | undefined): string | null {
   }
   const display = languageDisplayName(trimmed);
   return display === 'Unknown' ? null : display.toLowerCase();
-}
-
-function isbnsOverlap(a: Set<string>, b: Set<string>): boolean {
-  for (const isbn of a) {
-    if (b.has(isbn)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function authorsOverlap(a: string[], b: string[]): boolean {
-  if (a.length === 0 && b.length === 0) {
-    return true;
-  }
-  if (a.length === 0 || b.length === 0) {
-    return false;
-  }
-  return a.some((key) => b.includes(key));
 }
 
 function isExactMatch(book: NormalizedBookRecord, cand: NormalizedCandidate): boolean {
@@ -146,7 +127,7 @@ function isExactMatch(book: NormalizedBookRecord, cand: NormalizedCandidate): bo
     book.normalizedTitle &&
     cand.normalizedTitle &&
     book.normalizedTitle === cand.normalizedTitle &&
-    authorsOverlap(book.authorKeys, cand.authorKeys)
+    authorsCompatible(book.authors, cand.authors, { allowEmptyWildcard: false })
   ) {
     if (book.canonicalLang && cand.canonicalLang && book.canonicalLang !== cand.canonicalLang) {
       return false;
@@ -154,6 +135,15 @@ function isExactMatch(book: NormalizedBookRecord, cand: NormalizedCandidate): bo
     return true;
   }
 
+  return false;
+}
+
+function isbnsOverlap(a: Set<string>, b: Set<string>): boolean {
+  for (const isbn of a) {
+    if (b.has(isbn)) {
+      return true;
+    }
+  }
   return false;
 }
 
@@ -176,7 +166,7 @@ function classifyCandidate(
   const normalized: NormalizedCandidate = {
     isbns: extractIsbns(candidate.isbn13, candidate.isbn10),
     normalizedTitle: normalizeText(candidate.title),
-    authorKeys: candidate.authors.map((a) => normalizeAuthorKey(a)).filter(Boolean),
+    authors: candidate.authors.map((a) => a.trim()).filter(Boolean),
     workKey: normalizeWorkKey(candidate.workKey),
     canonicalLang: canonicalLanguage(candidate.language),
   };
@@ -275,7 +265,7 @@ export function annotateDuplicates(
       placement: row.placement,
       isbns: extractIsbns(row.isbn13, row.isbn10),
       normalizedTitle: normalizeText(row.title),
-      authorKeys: parseAuthorKeys(row.authors_json, row.primary_author_key),
+      authors: parseAuthors(row.authors_json, row.primary_author_key),
       workKey: normalizeWorkKey(row.work_key),
       language: row.language,
       canonicalLang: canonicalLanguage(row.language),

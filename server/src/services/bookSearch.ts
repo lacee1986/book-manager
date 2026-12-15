@@ -2,11 +2,12 @@ import type { DatabaseSync } from 'node:sqlite';
 import {
   type AnnotatedBookCandidate,
   type BookCandidate,
-  normalizeAuthorKey,
   normalizeIsbn,
   normalizeText,
 } from '@family-bookshelf/shared';
+import { authorsCompatible } from './authorMatch.js';
 import { annotateDuplicates } from './duplicateGuard.js';
+import { formatProviderErrorMessage } from './providers/normalize.js';
 import { lookupOpenLibraryIsbn, searchOpenLibrary } from './providers/openLibrary.js';
 import { searchGoogleBooks } from './providers/googleBooks.js';
 
@@ -66,30 +67,6 @@ function mergeSubjects(a: string[], b: string[]): string[] {
   return merged;
 }
 
-function authorMatchKeys(author: string): string[] {
-  const exact = normalizeAuthorKey(author);
-  if (!exact) {
-    return [];
-  }
-  const sortedTokens = exact.split(' ').filter(Boolean).sort().join(' ');
-  return sortedTokens && sortedTokens !== exact ? [exact, sortedTokens] : [exact];
-}
-
-function authorsCompatible(a: string[], b: string[]): boolean {
-  if (a.length === 0 || b.length === 0) {
-    return true;
-  }
-  const keysA = new Set(a.flatMap(authorMatchKeys));
-  for (const author of b) {
-    for (const key of authorMatchKeys(author)) {
-      if (keysA.has(key)) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
 function candidatesMatch(a: BookCandidate, b: BookCandidate): boolean {
   if (a.isbn13 && b.isbn13 && a.isbn13 === b.isbn13) {
     return true;
@@ -115,16 +92,56 @@ function candidatesMatch(a: BookCandidate, b: BookCandidate): boolean {
   return true;
 }
 
-function mergeCandidates(existing: BookCandidate, incoming: BookCandidate): BookCandidate {
+function pickEditionAwareTitle(
+  existing: BookCandidate,
+  incoming: BookCandidate,
+  isIsbnLookup?: boolean
+): string {
+  if (
+    isIsbnLookup &&
+    existing.source === 'open_library' &&
+    incoming.source === 'google_books' &&
+    incoming.title.trim() &&
+    normalizeText(existing.title) !== normalizeText(incoming.title)
+  ) {
+    return incoming.title;
+  }
+  if (
+    isIsbnLookup &&
+    existing.source === 'google_books' &&
+    incoming.source === 'open_library' &&
+    existing.title.trim() &&
+    normalizeText(existing.title) !== normalizeText(incoming.title)
+  ) {
+    return existing.title;
+  }
+  return pickPreferredTitle(existing.title, incoming.title);
+}
+
+function pickEditionAwareLanguage(existing: BookCandidate, incoming: BookCandidate): string | null {
+  if (existing.source === 'open_library' && incoming.source === 'google_books') {
+    return incoming.language ?? existing.language;
+  }
+  if (existing.source === 'google_books' && incoming.source === 'open_library') {
+    return existing.language ?? incoming.language;
+  }
+  return existing.language ?? incoming.language;
+}
+
+function mergeCandidates(
+  existing: BookCandidate,
+  incoming: BookCandidate,
+  opts?: { isIsbnLookup?: boolean }
+): BookCandidate {
   const source = existing.source === incoming.source ? existing.source : 'merged';
   return {
     source,
-    title: pickPreferredTitle(existing.title, incoming.title),
+    title: pickEditionAwareTitle(existing, incoming, opts?.isIsbnLookup),
     authors: pickPreferredAuthors(existing.authors, incoming.authors),
     isbn13: existing.isbn13 ?? incoming.isbn13,
     isbn10: existing.isbn10 ?? incoming.isbn10,
     workKey: existing.workKey ?? incoming.workKey,
-    language: existing.language ?? incoming.language,
+    language: pickEditionAwareLanguage(existing, incoming),
     seriesName: existing.seriesName ?? incoming.seriesName,
     seriesNumber: existing.seriesNumber ?? incoming.seriesNumber,
     coverUrl: existing.coverUrl ?? incoming.coverUrl,
@@ -134,7 +151,10 @@ function mergeCandidates(existing: BookCandidate, incoming: BookCandidate): Book
   };
 }
 
-function deduplicateAndMerge(candidates: BookCandidate[]): BookCandidate[] {
+function deduplicateAndMerge(
+  candidates: BookCandidate[],
+  opts?: { isIsbnLookup?: boolean }
+): BookCandidate[] {
   const merged: BookCandidate[] = [];
 
   for (const candidate of candidates) {
@@ -142,7 +162,7 @@ function deduplicateAndMerge(candidates: BookCandidate[]): BookCandidate[] {
     if (matchIndex === -1) {
       merged.push(candidate);
     } else {
-      merged[matchIndex] = mergeCandidates(merged[matchIndex], candidate);
+      merged[matchIndex] = mergeCandidates(merged[matchIndex], candidate, opts);
     }
   }
 
@@ -185,16 +205,13 @@ function writeCachedCandidates(
   ).run(cacheKey, JSON.stringify(candidates), expiresAt);
 }
 
-function errorMessage(reason: unknown): string {
-  return reason instanceof Error && reason.message ? reason.message : 'Request failed';
-}
-
 async function resolveWithCacheAndProviders(
   db: DatabaseSync,
   profileId: string,
   cacheKey: string,
   openLibraryCall: () => Promise<BookCandidate[]>,
-  googleBooksCall: () => Promise<BookCandidate[]>
+  googleBooksCall: () => Promise<BookCandidate[]>,
+  opts?: { isIsbnLookup?: boolean }
 ): Promise<{ results: AnnotatedBookCandidate[]; warnings: string[] }> {
   const cached = readCachedCandidates(db, cacheKey);
   if (cached) {
@@ -215,16 +232,16 @@ async function resolveWithCacheAndProviders(
   if (olSettled.status === 'fulfilled') {
     combined.push(...olSettled.value);
   } else {
-    warnings.push(`Open Library search unavailable: ${errorMessage(olSettled.reason)}`);
+    warnings.push(`Open Library search unavailable: ${formatProviderErrorMessage(olSettled.reason)}`);
   }
 
   if (gbSettled.status === 'fulfilled') {
     combined.push(...gbSettled.value);
   } else {
-    warnings.push(`Google Books search unavailable: ${errorMessage(gbSettled.reason)}`);
+    warnings.push(`Google Books search unavailable: ${formatProviderErrorMessage(gbSettled.reason)}`);
   }
 
-  const merged = deduplicateAndMerge(combined);
+  const merged = deduplicateAndMerge(combined, { isIsbnLookup: opts?.isIsbnLookup });
 
   if (warnings.length === 0) {
     writeCachedCandidates(db, cacheKey, merged);
@@ -296,6 +313,7 @@ export async function lookupIsbnForProfile(
       searchGoogleBooks(`isbn:${isbn13}`, opts?.apiKey, {
         fetchFn: opts?.fetchFn,
         timeoutMs: opts?.timeoutMs,
-      })
+      }),
+    { isIsbnLookup: true }
   );
 }

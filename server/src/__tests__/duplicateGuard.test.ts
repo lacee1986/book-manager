@@ -327,4 +327,29 @@ describe('duplicateGuard - annotateDuplicates', () => {
       badge: null,
     });
   });
+
+  it('matches Hungarian Family Given vs Given Family author name inversions without ISBN or workKey', () => {
+    seedBook(db, {
+      id: 'b-molnar-order',
+      profileId: 'mom',
+      placement: 'owned',
+      title: 'A Pál utcai fiúk',
+      authors: ['Molnár Ferenc'],
+      language: 'hu',
+    });
+
+    const [result] = annotateDuplicates(db, 'mom', [
+      makeCandidate({
+        title: 'A Pál utcai fiúk',
+        authors: ['Ferenc Molnár'],
+        language: 'hu',
+      }),
+    ]);
+
+    expect(result.duplicate).toMatchObject({
+      status: 'owned',
+      badge: 'Already on your shelf!',
+      existingBookId: 'b-molnar-order',
+    });
+  });
 });

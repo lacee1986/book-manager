@@ -18,6 +18,7 @@ function BookManagerRoot() {
   const [ownedCount, setOwnedCount] = useState(0);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [discoverRefreshSignal, setDiscoverRefreshSignal] = useState(0);
   const countsRequestRef = useRef(0);
 
   const profileId = activeProfile?.id;
@@ -103,7 +104,10 @@ function BookManagerRoot() {
           <ScanAndAddView onBookAdded={() => void refreshCounts()} />
         )}
         {activeTab === 'discover' && (
-          <DiscoverView onWishlistAdded={() => void refreshCounts()} />
+          <DiscoverView
+            refreshSignal={discoverRefreshSignal}
+            onWishlistAdded={() => void refreshCounts()}
+          />
         )}
       </AppShell>
 
@@ -111,7 +115,11 @@ function BookManagerRoot() {
         open={notificationsOpen}
         onClose={() => setNotificationsOpen(false)}
         onUnreadCountChange={setUnreadCount}
-        onWishlistAdded={() => void refreshCounts()}
+        onWishlistAdded={() => {
+          void refreshCounts();
+          setDiscoverRefreshSignal((n) => n + 1);
+        }}
+        onNotificationsChanged={() => setDiscoverRefreshSignal((n) => n + 1)}
       />
 
       <ParentSettingsModal

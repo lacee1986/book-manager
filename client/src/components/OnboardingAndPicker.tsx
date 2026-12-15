@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { motion } from 'motion/react';
 import { BookHeart, Lock, ShieldCheck, Sparkles, UserPlus } from 'lucide-react';
-import type { ProfileRole, ThemeId } from '@family-bookshelf/shared';
+import type { Profile, ProfileRole, ThemeId } from '@family-bookshelf/shared';
 import { useProfile } from '../context/ProfileContext';
 import { api } from '../lib/api';
 import { THEME_LIST } from '../themes/themes';
@@ -226,6 +226,10 @@ export function OnboardingAndPicker() {
   const [pin, setPin] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [createdParent, setCreatedParent] = useState<Profile | null>(null);
+  const createdParentRef = useRef<Profile | null>(null);
+  const createdKidRef = useRef<Profile | null>(null);
+  const pinSavedRef = useRef(false);
 
   if (profiles.length > 0) {
     return (
@@ -325,32 +329,64 @@ export function OnboardingAndPicker() {
 
     setSubmitting(true);
     try {
-      const { profile: createdParent } = await api.createProfile({
-        name: parentName,
-        avatarId: parentDraft.avatarId,
-        role: 'parent' satisfies ProfileRole,
-        themeId: parentDraft.themeId,
-        readingLanguages: parentDraft.readingLanguages,
-      });
+      let parentProfile = createdParentRef.current;
+      if (!parentProfile) {
+        const res = await api.createProfile({
+          name: parentName,
+          avatarId: parentDraft.avatarId,
+          role: 'parent' satisfies ProfileRole,
+          themeId: parentDraft.themeId,
+          readingLanguages: parentDraft.readingLanguages,
+        });
+        parentProfile = res.profile;
+        createdParentRef.current = parentProfile;
+        setCreatedParent(parentProfile);
+      }
 
-      if (includeKid && trimmedKidName) {
-        await api.createProfile({
+      if (includeKid && trimmedKidName && !createdKidRef.current) {
+        const kidRes = await api.createProfile({
           name: trimmedKidName,
           avatarId: kidDraft.avatarId,
           role: 'kid' satisfies ProfileRole,
           themeId: kidDraft.themeId,
           readingLanguages: kidDraft.readingLanguages,
         });
+        createdKidRef.current = kidRes.profile;
       }
 
-      if (trimmedPin) {
+      if (trimmedPin && !pinSavedRef.current) {
         await api.setPin(trimmedPin);
+        pinSavedRef.current = true;
       }
 
       await refreshProfiles();
-      selectProfile(createdParent);
+      selectProfile(parentProfile);
     } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : 'Failed to finish onboarding setup');
+      const baseMsg = err instanceof Error ? err.message : 'Failed to finish onboarding setup';
+      if (createdParentRef.current) {
+        setErrorMessage(
+          `Your parent profile "${createdParentRef.current.name}" was created, but finishing setup failed: ${baseMsg}. You can retry remaining steps or continue to the app.`
+        );
+      } else {
+        setErrorMessage(baseMsg);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleContinueToApp() {
+    const parentProfile = createdParentRef.current;
+    if (!parentProfile || submitting) return;
+    setSubmitting(true);
+    setErrorMessage(null);
+    try {
+      await refreshProfiles();
+      selectProfile(parentProfile);
+    } catch (err: unknown) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Could not enter app with created profile'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -478,7 +514,7 @@ export function OnboardingAndPicker() {
             </div>
           )}
 
-          <div className="pt-2">
+          <div className="flex flex-wrap items-center gap-3 pt-2">
             <button
               type="submit"
               disabled={submitting}
@@ -488,8 +524,28 @@ export function OnboardingAndPicker() {
                 color: 'var(--accent-contrast)',
               }}
             >
-              {submitting ? 'Setting up your library...' : 'Start Our Bookshelf'}
+              {submitting
+                ? 'Setting up your library...'
+                : createdParent
+                  ? 'Retry Setup'
+                  : 'Start Our Bookshelf'}
             </button>
+
+            {createdParent && (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void handleContinueToApp()}
+                className="w-full rounded-xl px-5 py-3 text-base font-bold transition disabled:opacity-60 sm:w-auto"
+                style={{
+                  backgroundColor: 'var(--bg-surface-elevated)',
+                  color: 'var(--text-primary)',
+                  border: '1px solid var(--border-color)',
+                }}
+              >
+                Continue to app
+              </button>
+            )}
           </div>
         </form>
       </motion.div>
