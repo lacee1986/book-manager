@@ -4,11 +4,13 @@ import type { AppConfig } from './config.js';
 import { registerBookRoutes } from './routes/books.js';
 import { registerCoverRoutes } from './routes/covers.js';
 import { registerProfileRoutes } from './routes/profiles.js';
+import { registerSearchRoutes } from './routes/search.js';
 
 export interface AppDependencies {
   db: DatabaseSync;
   config: AppConfig;
   runReleaseCheck?: () => Promise<number>;
+  fetchFn?: typeof fetch;
 }
 
 /**
@@ -20,6 +22,7 @@ export function createApp(deps: AppDependencies): Hono {
   registerProfileRoutes(app, deps.db);
   registerBookRoutes(app, deps.db);
   registerCoverRoutes(app, deps.config.coversDir);
+  registerSearchRoutes(app, deps.db, deps.config, deps.fetchFn);
 
   return app;
 }
