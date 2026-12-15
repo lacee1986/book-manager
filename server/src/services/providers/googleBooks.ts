@@ -88,7 +88,11 @@ function extractCoverUrl(imageLinks: GoogleVolumeInfo['imageLinks']): string | n
   return rawUrl ? rawUrl.replace(/^http:\/\//i, 'https://') : null;
 }
 
-function mapVolumeToCandidate(item: GoogleVolumeItem): BookCandidate | null {
+export interface GoogleRecentWorkCandidate extends BookCandidate {
+  publishedDate?: string | null;
+}
+
+function mapVolumeToCandidate(item: GoogleVolumeItem): GoogleRecentWorkCandidate | null {
   const info = item.volumeInfo;
   if (!info || typeof info.title !== 'string' || !info.title.trim()) {
     return null;
@@ -98,6 +102,10 @@ function mapVolumeToCandidate(item: GoogleVolumeItem): BookCandidate | null {
   const description =
     typeof info.description === 'string' && info.description.trim()
       ? info.description.trim()
+      : null;
+  const publishedDate =
+    typeof info.publishedDate === 'string' && info.publishedDate.trim()
+      ? info.publishedDate.trim()
       : null;
 
   return {
@@ -113,29 +121,18 @@ function mapVolumeToCandidate(item: GoogleVolumeItem): BookCandidate | null {
     coverUrl: extractCoverUrl(info.imageLinks),
     description,
     publishedYear: extractPublishedYear(info.publishedDate),
+    publishedDate,
     subjects: extractUniqueStrings(info.categories, 10),
   };
 }
 
-/**
- * Searches Google Books Volumes API and normalizes results to BookCandidate items.
- */
-export async function searchGoogleBooks(
-  query: string,
+async function fetchGoogleVolumes(
+  params: URLSearchParams,
   apiKey?: string,
   opts?: { fetchFn?: typeof fetch; timeoutMs?: number }
-): Promise<BookCandidate[]> {
-  const trimmed = query.trim();
-  if (!trimmed) {
-    return [];
-  }
-
+): Promise<GoogleRecentWorkCandidate[]> {
   const fetchFn = opts?.fetchFn ?? fetch;
   const timeoutMs = opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const params = new URLSearchParams({
-    q: trimmed,
-    maxResults: '20',
-  });
   if (apiKey?.trim()) {
     params.set('key', apiKey.trim());
   }
@@ -154,7 +151,7 @@ export async function searchGoogleBooks(
     return [];
   }
 
-  const candidates: BookCandidate[] = [];
+  const candidates: GoogleRecentWorkCandidate[] = [];
   for (const rawItem of data.items) {
     if (!rawItem || typeof rawItem !== 'object') {
       continue;
@@ -166,4 +163,45 @@ export async function searchGoogleBooks(
   }
 
   return candidates;
+}
+
+/**
+ * Searches Google Books Volumes API and normalizes results to BookCandidate items.
+ */
+export async function searchGoogleBooks(
+  query: string,
+  apiKey?: string,
+  opts?: { fetchFn?: typeof fetch; timeoutMs?: number }
+): Promise<BookCandidate[]> {
+  const trimmed = query.trim();
+  if (!trimmed) {
+    return [];
+  }
+
+  const params = new URLSearchParams({
+    q: trimmed,
+    maxResults: '20',
+  });
+  return fetchGoogleVolumes(params, apiKey, opts);
+}
+
+/**
+ * Fetches recent works by an author from Google Books sorted newest-first.
+ */
+export async function fetchAuthorRecentWorks(
+  authorName: string,
+  apiKey?: string,
+  opts?: { fetchFn?: typeof fetch; timeoutMs?: number }
+): Promise<GoogleRecentWorkCandidate[]> {
+  const trimmed = authorName.trim();
+  if (!trimmed) {
+    return [];
+  }
+
+  const params = new URLSearchParams({
+    q: `inauthor:"${trimmed}"`,
+    orderBy: 'newest',
+    maxResults: '20',
+  });
+  return fetchGoogleVolumes(params, apiKey, opts);
 }
