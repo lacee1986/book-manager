@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { Hono } from 'hono';
 import type { AppConfig } from './config.js';
+import { registerBookRoutes } from './routes/books.js';
 import { registerProfileRoutes } from './routes/profiles.js';
 
 export interface AppDependencies {
@@ -16,6 +17,7 @@ export function createApp(deps: AppDependencies): Hono {
   const app = new Hono();
 
   registerProfileRoutes(app, deps.db);
+  registerBookRoutes(app, deps.db);
 
   return app;
 }
