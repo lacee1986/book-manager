@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Book, Profile } from '@family-bookshelf/shared';
@@ -319,6 +320,40 @@ describe('IllustratedShelf, BookCoverCard, and BookDetailModal', () => {
         localCoverFilename: 'new-cover.jpg',
         coverUrl: '/api/covers/new-cover.jpg',
       });
+    });
+  });
+
+  it('does not refetch api.getBooks when parent passes a new inline onBooksCountChange callback on re-render', async () => {
+    function ParentWrapper() {
+      const [state, setState] = useState({ count: 0, updates: 0 });
+      return (
+        <div>
+          <span data-testid="parent-count">{state.count}</span>
+          <button
+            type="button"
+            onClick={() => setState((prev) => ({ ...prev, updates: prev.updates + 1 }))}
+          >
+            Re-render parent
+          </button>
+          <IllustratedShelf
+            onOpenAdd={vi.fn()}
+            onBooksCountChange={(nextCount) =>
+              setState((prev) => ({ count: nextCount, updates: prev.updates + 1 }))
+            }
+          />
+        </div>
+      );
+    }
+
+    render(<ParentWrapper />);
+
+    expect(await screen.findByText('A Pál utcai fiúk')).toBeInTheDocument();
+    expect(screen.getByTestId('parent-count')).toHaveTextContent('3');
+
+    fireEvent.click(screen.getByRole('button', { name: /re-render parent/i }));
+
+    await waitFor(() => {
+      expect(mockedApi.getBooks).toHaveBeenCalledTimes(1);
     });
   });
 });

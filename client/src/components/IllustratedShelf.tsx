@@ -285,17 +285,21 @@ export function IllustratedShelf({ onOpenAdd, onBooksCountChange }: IllustratedS
   const [groupBySeries, setGroupBySeries] = useState(false);
   const [selectedBook, setSelectedBook] = useState<Book | null>(null);
   const loadRequestRef = useRef(0);
+  const onBooksCountChangeRef = useRef(onBooksCountChange);
+  onBooksCountChangeRef.current = onBooksCountChange;
+
+  const profileId = activeProfile?.id;
 
   const loadBooks = useCallback(async () => {
-    if (!activeProfile) return;
+    if (!profileId) return;
     const requestId = ++loadRequestRef.current;
     setLoading(true);
     setError(null);
     try {
-      const res = await api.getBooks(activeProfile.id, { placement: 'owned' });
+      const res = await api.getBooks(profileId, { placement: 'owned' });
       if (requestId !== loadRequestRef.current) return;
       setBooks(res.books);
-      onBooksCountChange?.(res.books.length);
+      onBooksCountChangeRef.current?.(res.books.length);
     } catch (err) {
       if (requestId !== loadRequestRef.current) return;
       setError(err instanceof Error ? err.message : 'Failed to load books');
@@ -304,7 +308,7 @@ export function IllustratedShelf({ onOpenAdd, onBooksCountChange }: IllustratedS
         setLoading(false);
       }
     }
-  }, [activeProfile, onBooksCountChange]);
+  }, [profileId]);
 
   useEffect(() => {
     void loadBooks();
@@ -327,29 +331,25 @@ export function IllustratedShelf({ onOpenAdd, onBooksCountChange }: IllustratedS
 
   const handleBookUpdated = useCallback(
     (updated: Book) => {
-      setBooks((prev) => {
-        const next =
-          updated.placement === 'owned'
-            ? prev.map((item) => (item.id === updated.id ? updated : item))
-            : prev.filter((item) => item.id !== updated.id);
-        onBooksCountChange?.(next.length);
-        return next;
-      });
+      const next =
+        updated.placement === 'owned'
+          ? books.map((item) => (item.id === updated.id ? updated : item))
+          : books.filter((item) => item.id !== updated.id);
+      setBooks(next);
+      onBooksCountChangeRef.current?.(next.length);
       setSelectedBook(updated.placement === 'owned' ? updated : null);
     },
-    [onBooksCountChange]
+    [books]
   );
 
   const handleBookDeleted = useCallback(
     (bookId: string) => {
-      setBooks((prev) => {
-        const next = prev.filter((item) => item.id !== bookId);
-        onBooksCountChange?.(next.length);
-        return next;
-      });
+      const next = books.filter((item) => item.id !== bookId);
+      setBooks(next);
+      onBooksCountChangeRef.current?.(next.length);
       setSelectedBook(null);
     },
-    [onBooksCountChange]
+    [books]
   );
 
   const standardSlots: ShelfSlot[] = useMemo(() => {
