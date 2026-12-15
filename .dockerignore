@@ -1,0 +1,10 @@
+node_modules
+**/node_modules
+data
+.git
+.superpowers
+dist
+**/dist
+.env
+.env.*
+!.env.example

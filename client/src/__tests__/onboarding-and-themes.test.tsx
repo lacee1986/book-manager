@@ -107,7 +107,7 @@ describe('Onboarding, Profile Picker, and 4 Themes', () => {
     // Enters AppShell with the 4 navigation tabs
     expect(await screen.findByRole('button', { name: /^shelf$/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^wishlist$/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /scan \/ add/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^scan \/ add$/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^discover$/i })).toBeInTheDocument();
     expect(document.documentElement.dataset.theme).toBe('cozy');
   });
@@ -143,7 +143,7 @@ describe('Onboarding, Profile Picker, and 4 Themes', () => {
 
     expect(await screen.findByRole('button', { name: /^shelf$/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^wishlist$/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /scan \/ add/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^scan \/ add$/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^discover$/i })).toBeInTheDocument();
     expect(document.documentElement.dataset.theme).toBe('forest');
   });

@@ -1,7 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { MotionConfig } from 'motion/react';
 import { AppShell, type AppTab } from './components/AppShell';
+import { DiscoverView } from './components/DiscoverView';
+import { IllustratedShelf } from './components/IllustratedShelf';
+import { NotificationDrawer } from './components/NotificationDrawer';
 import { OnboardingAndPicker } from './components/OnboardingAndPicker';
+import { ParentSettingsModal } from './components/ParentSettingsModal';
+import { ScanAndAddView } from './components/ScanAndAddView';
+import { WishlistView } from './components/WishlistView';
 import { ProfileProvider, useProfile } from './context/ProfileContext';
 import { api } from './lib/api';
 
@@ -10,32 +16,39 @@ function BookManagerRoot() {
   const [activeTab, setActiveTab] = useState<AppTab>('shelf');
   const [unreadCount, setUnreadCount] = useState(0);
   const [ownedCount, setOwnedCount] = useState(0);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const countsRequestRef = useRef(0);
 
-  useEffect(() => {
-    if (!activeProfile) {
+  const profileId = activeProfile?.id;
+
+  const refreshCounts = useCallback(async () => {
+    const reqId = ++countsRequestRef.current;
+    if (!profileId) {
       setUnreadCount(0);
       setOwnedCount(0);
       return;
     }
 
-    let cancelled = false;
-    Promise.all([
-      api.getNotifications(activeProfile.id),
-      api.getBooks(activeProfile.id, { placement: 'owned' }),
-    ])
-      .then(([notifRes, booksRes]) => {
-        if (cancelled) return;
-        setUnreadCount(notifRes.unreadCount);
-        setOwnedCount(booksRes.books.length);
-      })
-      .catch(() => {
-        // Keep shell functional if background badge counts fail
-      });
+    try {
+      const [notifRes, booksRes] = await Promise.all([
+        api.getNotifications(profileId),
+        api.getBooks(profileId, { placement: 'owned' }),
+      ]);
+      if (reqId !== countsRequestRef.current) return;
+      setUnreadCount(notifRes.unreadCount);
+      setOwnedCount(booksRes.books.length);
+    } catch {
+      // Keep shell functional if background badge counts fail
+    }
+  }, [profileId]);
 
-    return () => {
-      cancelled = true;
-    };
-  }, [activeProfile]);
+  useEffect(() => {
+    setActiveTab('shelf');
+    setNotificationsOpen(false);
+    setSettingsOpen(false);
+    void refreshCounts();
+  }, [refreshCounts]);
 
   if (loading) {
     return (
@@ -65,33 +78,50 @@ function BookManagerRoot() {
   }
 
   return (
-    <AppShell
-      activeTab={activeTab}
-      onTabChange={setActiveTab}
-      unreadCount={unreadCount}
-      ownedCount={ownedCount}
-      onOpenNotifications={() => setActiveTab('discover')}
-      onOpenSettings={() => undefined}
-    >
-      <section className="mx-auto max-w-6xl space-y-6">
-        <div className="theme-surface p-6">
-          <h1 className="text-2xl font-extrabold">
-            {activeProfile.name}&apos;s{' '}
-            {activeTab === 'shelf'
-              ? 'Bookshelf'
-              : activeTab === 'wishlist'
-                ? 'Wishlist'
-                : activeTab === 'add'
-                  ? 'Scan / Add'
-                  : 'Discover'}
-          </h1>
-          <p className="mt-2 text-sm" style={{ color: 'var(--text-secondary)' }}>
-            Illustrated bookshelf workspace ready for upcoming views.
-          </p>
-        </div>
-        <div className="shelf-plank" aria-hidden="true" />
-      </section>
-    </AppShell>
+    <>
+      <AppShell
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        unreadCount={unreadCount}
+        ownedCount={ownedCount}
+        onOpenNotifications={() => setNotificationsOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
+      >
+        {activeTab === 'shelf' && (
+          <IllustratedShelf
+            onOpenAdd={() => setActiveTab('add')}
+            onBooksCountChange={setOwnedCount}
+          />
+        )}
+        {activeTab === 'wishlist' && (
+          <WishlistView
+            onOpenAdd={() => setActiveTab('add')}
+            onBookMovedToShelf={() => void refreshCounts()}
+          />
+        )}
+        {activeTab === 'add' && (
+          <ScanAndAddView onBookAdded={() => void refreshCounts()} />
+        )}
+        {activeTab === 'discover' && (
+          <DiscoverView onWishlistAdded={() => void refreshCounts()} />
+        )}
+      </AppShell>
+
+      <NotificationDrawer
+        open={notificationsOpen}
+        onClose={() => setNotificationsOpen(false)}
+        onUnreadCountChange={setUnreadCount}
+        onWishlistAdded={() => void refreshCounts()}
+      />
+
+      <ParentSettingsModal
+        open={settingsOpen}
+        onClose={() => {
+          setSettingsOpen(false);
+          void refreshCounts();
+        }}
+      />
+    </>
   );
 }
 

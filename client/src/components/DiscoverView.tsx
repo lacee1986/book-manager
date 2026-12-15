@@ -1,0 +1,792 @@
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import {
+  BellRing,
+  BookOpen,
+  Check,
+  Heart,
+  Layers,
+  Sparkles,
+  UserCheck,
+  UserX,
+  Users,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import {
+  languageDisplayName,
+  type DiscoverResponse,
+  type NotificationItem,
+  type SuggestionItem,
+  type WatchedAuthor,
+} from '@family-bookshelf/shared';
+import { useProfile } from '../context/ProfileContext';
+import { ApiError, api } from '../lib/api';
+import { CelebrationPop } from './CelebrationPop';
+
+export interface DiscoverViewProps {
+  onWishlistAdded?: () => void;
+}
+
+type SuggestionRailKey = 'nextInSeries' | 'moreByAuthors' | 'becauseYouRead';
+
+const SUGGESTION_RAILS: Array<{
+  key: SuggestionRailKey;
+  title: string;
+  emptyText: string;
+}> = [
+  {
+    key: 'nextInSeries',
+    title: 'Next in Your Series',
+    emptyText: 'Add numbered series books to your shelf to see the next volume here.',
+  },
+  {
+    key: 'moreByAuthors',
+    title: 'More by Authors You Love',
+    emptyText: 'More titles by your favorite authors will appear here as your shelf grows.',
+  },
+  {
+    key: 'becauseYouRead',
+    title: 'Because You Read...',
+    emptyText: 'Finish or rate books you enjoy to unlock subject-based recommendations.',
+  },
+];
+
+function BookThumb({ title, coverUrl }: { title: string; coverUrl: string | null }) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [coverUrl]);
+
+  if (coverUrl && !failed) {
+    return (
+      <img
+        src={coverUrl}
+        alt={`${title} cover`}
+        onError={() => setFailed(true)}
+        className="h-28 w-20 shrink-0 rounded-lg object-cover shadow-sm"
+      />
+    );
+  }
+
+  return (
+    <div
+      aria-hidden="true"
+      className="flex h-28 w-20 shrink-0 flex-col items-center justify-center rounded-lg p-2 shadow-sm"
+      style={{
+        backgroundColor: 'var(--bg-surface-elevated)',
+        border: '1px solid var(--border-color)',
+        borderLeft: '4px solid var(--accent-primary)',
+        color: 'var(--accent-primary)',
+      }}
+    >
+      <BookOpen className="h-6 w-6 opacity-80" />
+    </div>
+  );
+}
+
+interface WatchedAuthorsPanelProps {
+  open: boolean;
+  profileId: string;
+  onClose: () => void;
+}
+
+function WatchedAuthorsPanel({ open, profileId, onClose }: WatchedAuthorsPanelProps) {
+  const titleId = useId();
+  const addInputId = useId();
+
+  const [authors, setAuthors] = useState<WatchedAuthor[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [newAuthorName, setNewAuthorName] = useState('');
+
+  const loadAuthors = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await api.getWatchedAuthors(profileId);
+      setAuthors(res.watchedAuthors);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load watched authors');
+    } finally {
+      setLoading(false);
+    }
+  }, [profileId]);
+
+  useEffect(() => {
+    if (!open) return;
+    void loadAuthors();
+  }, [open, loadAuthors]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, onClose]);
+
+  if (!open) {
+    return null;
+  }
+
+  const updateMode = async (authorName: string, mode: 'follow' | 'mute' | 'reset', key: string) => {
+    if (busyKey) return;
+    setBusyKey(key);
+    setError(null);
+    try {
+      const res = await api.setWatchedAuthor(profileId, authorName, mode);
+      setAuthors(res.watchedAuthors);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update author preference');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleAddAuthor = async (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = newAuthorName.trim();
+    if (!trimmed || busyKey) return;
+    setBusyKey('__new__');
+    setError(null);
+    try {
+      const res = await api.setWatchedAuthor(profileId, trimmed, 'follow');
+      setAuthors(res.watchedAuthors);
+      setNewAuthorName('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not follow author');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        onClick={(e) => e.stopPropagation()}
+        className="theme-surface relative max-h-[85vh] w-full max-w-xl overflow-y-auto p-5 sm:p-6"
+      >
+        <div className="mb-4 flex items-start justify-between gap-3 pr-10">
+          <div className="flex items-center gap-2.5">
+            <span
+              className="flex h-9 w-9 items-center justify-center rounded-xl"
+              style={{ backgroundColor: 'var(--badge-bg)', color: 'var(--badge-text)' }}
+            >
+              <Users className="h-4 w-4" />
+            </span>
+            <div>
+              <h2 id={titleId} className="text-lg font-extrabold sm:text-xl">
+                Manage Watched Authors
+              </h2>
+              <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                Authors on your shelf are followed automatically. Mute authors you do not want release alerts for.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close watched authors"
+            className="absolute right-4 top-4 rounded-xl p-2 transition"
+            style={{
+              backgroundColor: 'var(--bg-surface-elevated)',
+              color: 'var(--text-primary)',
+              border: '1px solid var(--border-color)',
+            }}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <form onSubmit={(e) => void handleAddAuthor(e)} className="mb-4 flex flex-wrap gap-2">
+          <label htmlFor={addInputId} className="sr-only">
+            Author name to follow
+          </label>
+          <input
+            id={addInputId}
+            type="text"
+            value={newAuthorName}
+            onChange={(e) => setNewAuthorName(e.target.value)}
+            placeholder="Follow another author (e.g. Berg Judit)..."
+            className="min-w-[180px] flex-1 rounded-xl px-3 py-2 text-sm outline-none"
+            style={{
+              backgroundColor: 'var(--bg-surface-elevated)',
+              color: 'var(--text-primary)',
+              border: '1px solid var(--border-color)',
+            }}
+          />
+          <button
+            type="submit"
+            disabled={!newAuthorName.trim() || busyKey !== null}
+            className="rounded-xl px-3.5 py-2 text-xs font-extrabold transition disabled:opacity-60"
+            style={{
+              backgroundColor: 'var(--accent-primary)',
+              color: 'var(--accent-contrast)',
+            }}
+          >
+            Follow Author
+          </button>
+        </form>
+
+        {error && (
+          <div
+            role="alert"
+            className="mb-3 rounded-xl border border-red-400/50 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-500"
+          >
+            {error}
+          </div>
+        )}
+
+        {loading ? (
+          <p className="py-6 text-center text-sm font-semibold">Loading watched authors...</p>
+        ) : authors.length === 0 ? (
+          <p className="py-6 text-center text-sm" style={{ color: 'var(--text-secondary)' }}>
+            No watched authors yet. Add a book to your shelf or follow an author above.
+          </p>
+        ) : (
+          <ul className="space-y-2.5">
+            {authors.map((author) => {
+              const isMuted = author.mode === 'mute';
+              const isBusy = busyKey === author.authorKey;
+              return (
+                <li
+                  key={author.authorKey}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl p-3"
+                  style={{
+                    backgroundColor: 'var(--bg-surface-elevated)',
+                    border: '1px solid var(--border-color)',
+                  }}
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="truncate text-sm font-bold">{author.authorName}</span>
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase"
+                        style={{
+                          backgroundColor: isMuted ? 'rgba(239, 68, 68, 0.14)' : 'var(--badge-bg)',
+                          color: isMuted ? '#ef4444' : 'var(--badge-text)',
+                        }}
+                      >
+                        {isMuted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3" />}
+                        {isMuted ? 'Muted' : 'Following'}
+                      </span>
+                      <span
+                        className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          color: 'var(--text-secondary)',
+                        }}
+                      >
+                        {author.isAuto ? 'From shelf' : 'Custom'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={!isMuted || busyKey !== null}
+                      onClick={() => void updateMode(author.authorName, 'follow', author.authorKey)}
+                      className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition disabled:opacity-45"
+                      style={{
+                        backgroundColor: !isMuted ? 'var(--accent-primary)' : 'var(--bg-surface)',
+                        color: !isMuted ? 'var(--accent-contrast)' : 'var(--text-primary)',
+                        border: '1px solid var(--border-color)',
+                      }}
+                    >
+                      <UserCheck className="h-3.5 w-3.5" />
+                      Follow
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isMuted || busyKey !== null}
+                      onClick={() => void updateMode(author.authorName, 'mute', author.authorKey)}
+                      className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition disabled:opacity-45"
+                      style={{
+                        backgroundColor: isMuted ? 'rgba(239, 68, 68, 0.16)' : 'var(--bg-surface)',
+                        color: isMuted ? '#ef4444' : 'var(--text-primary)',
+                        border: '1px solid var(--border-color)',
+                      }}
+                    >
+                      <UserX className="h-3.5 w-3.5" />
+                      Mute
+                    </button>
+
+                    {!author.isAuto && (
+                      <button
+                        type="button"
+                        disabled={busyKey !== null || isBusy}
+                        onClick={() => void updateMode(author.authorName, 'reset', author.authorKey)}
+                        className="rounded-lg px-2 py-1.5 text-xs font-semibold transition disabled:opacity-45"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          color: 'var(--text-secondary)',
+                          border: '1px solid var(--border-color)',
+                        }}
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Discover view featuring New Releases from watched authors and three explainable,
+ * metadata-driven suggestion rails with wishlist actions and author mute controls.
+ */
+export function DiscoverView({ onWishlistAdded }: DiscoverViewProps) {
+  const { activeProfile } = useProfile();
+
+  const [discover, setDiscover] = useState<DiscoverResponse>({
+    newReleases: [],
+    nextInSeries: [],
+    moreByAuthors: [],
+    becauseYouRead: [],
+  });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [addedKeys, setAddedKeys] = useState<Record<string, boolean>>({});
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [authorsPanelOpen, setAuthorsPanelOpen] = useState(false);
+  const [celebrationMessage, setCelebrationMessage] = useState<string | null>(null);
+
+  const requestRef = useRef(0);
+  const onWishlistAddedRef = useRef(onWishlistAdded);
+  onWishlistAddedRef.current = onWishlistAdded;
+
+  const profileId = activeProfile?.id;
+
+  const loadDiscover = useCallback(async () => {
+    if (!profileId) return;
+    const reqId = ++requestRef.current;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await api.getDiscover(profileId);
+      if (reqId !== requestRef.current) return;
+      setDiscover(res);
+    } catch (err) {
+      if (reqId !== requestRef.current) return;
+      setError(err instanceof Error ? err.message : 'Failed to load Discover suggestions');
+    } finally {
+      if (reqId === requestRef.current) {
+        setLoading(false);
+      }
+    }
+  }, [profileId]);
+
+  useEffect(() => {
+    setAddedKeys({});
+    setActionError(null);
+    setAuthorsPanelOpen(false);
+    setCelebrationMessage(null);
+    void loadDiscover();
+  }, [loadDiscover]);
+
+  if (!activeProfile) {
+    return null;
+  }
+
+  const handleAddSuggestionToWishlist = async (item: SuggestionItem) => {
+    if (busyKey) return;
+    setBusyKey(item.suggestionKey);
+    setActionError(null);
+    try {
+      await api.createBook(activeProfile.id, {
+        title: item.title,
+        authors: item.authors,
+        placement: 'wishlist',
+        readingStatus: 'unread',
+        isbn13: item.isbn13,
+        workKey: item.workKey,
+        language: item.language,
+        seriesName: item.seriesName,
+        seriesNumber: item.seriesNumber,
+        coverUrl: item.coverUrl,
+        publishedYear: item.publishedYear,
+        subjects: item.subjects,
+      });
+      setAddedKeys((prev) => ({ ...prev, [item.suggestionKey]: true }));
+      setCelebrationMessage(`"${item.title}" added to your wishlist!`);
+      onWishlistAddedRef.current?.();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        setAddedKeys((prev) => ({ ...prev, [item.suggestionKey]: true }));
+      } else {
+        setActionError(err instanceof Error ? err.message : 'Could not add book to wishlist');
+      }
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleAddReleaseToWishlist = async (release: NotificationItem) => {
+    const key = `release:${release.id}`;
+    if (busyKey) return;
+    setBusyKey(key);
+    setActionError(null);
+    try {
+      await api.createBook(activeProfile.id, {
+        title: release.title,
+        authors: release.authorName ? [release.authorName] : [],
+        placement: 'wishlist',
+        readingStatus: 'unread',
+        isbn13: release.isbn13,
+        workKey: release.workKey,
+        language: release.language,
+        coverUrl: release.coverUrl,
+      });
+      setAddedKeys((prev) => ({ ...prev, [key]: true }));
+      setCelebrationMessage(`"${release.title}" added to your wishlist!`);
+      onWishlistAddedRef.current?.();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        setAddedKeys((prev) => ({ ...prev, [key]: true }));
+      } else {
+        setActionError(err instanceof Error ? err.message : 'Could not add book to wishlist');
+      }
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleDismissSuggestion = async (railKey: SuggestionRailKey, item: SuggestionItem) => {
+    const previousRail = discover[railKey];
+    setActionError(null);
+    setDiscover((prev) => ({
+      ...prev,
+      [railKey]: prev[railKey].filter((entry) => entry.suggestionKey !== item.suggestionKey),
+    }));
+
+    try {
+      await api.dismissSuggestion(activeProfile.id, item.suggestionKey);
+    } catch (err) {
+      setDiscover((prev) => ({
+        ...prev,
+        [railKey]: previousRail,
+      }));
+      setActionError(err instanceof Error ? err.message : 'Could not dismiss suggestion');
+    }
+  };
+
+  const languageSummary = activeProfile.readingLanguages.map(languageDisplayName).join(', ');
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-8">
+      <section className="theme-surface flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
+        <div className="flex items-center gap-3">
+          <span
+            className="flex h-10 w-10 items-center justify-center rounded-xl"
+            style={{ backgroundColor: 'var(--badge-bg)', color: 'var(--badge-text)' }}
+          >
+            <Sparkles className="h-5 w-5" />
+          </span>
+          <div>
+            <h1 className="text-xl font-extrabold sm:text-2xl">Discover</h1>
+            <p className="text-xs sm:text-sm" style={{ color: 'var(--text-secondary)' }}>
+              New releases &amp; book picks in {languageSummary}
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setAuthorsPanelOpen(true)}
+          className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold transition sm:text-sm"
+          style={{
+            backgroundColor: 'var(--bg-surface-elevated)',
+            color: 'var(--text-primary)',
+            border: '1px solid var(--border-color)',
+          }}
+        >
+          <Users className="h-4 w-4" />
+          Manage Watched Authors
+        </button>
+      </section>
+
+      {actionError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-400/50 bg-red-500/10 px-4 py-2.5 text-xs font-semibold text-red-500"
+        >
+          {actionError}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="theme-surface p-8 text-center text-sm font-semibold">
+          Finding book discoveries for {activeProfile.name}...
+        </div>
+      ) : error ? (
+        <div role="alert" className="theme-surface space-y-3 p-6 text-center">
+          <p className="text-sm font-bold text-red-500">{error}</p>
+          <button
+            type="button"
+            onClick={() => void loadDiscover()}
+            className="rounded-xl px-4 py-2 text-xs font-bold"
+            style={{
+              backgroundColor: 'var(--accent-primary)',
+              color: 'var(--accent-contrast)',
+            }}
+          >
+            Try Again
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-8">
+          {/* New from Your Authors */}
+          <section className="space-y-3">
+            <div className="flex items-center gap-2 px-1">
+              <BellRing className="h-5 w-5" style={{ color: 'var(--accent-primary)' }} />
+              <h2 className="text-lg font-extrabold sm:text-xl">New from Your Authors</h2>
+            </div>
+
+            {discover.newReleases.length === 0 ? (
+              <div
+                className="theme-surface p-5 text-sm"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                No new release alerts right now. Followed authors are checked automatically on schedule.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {discover.newReleases.map((release) => {
+                  const key = `release:${release.id}`;
+                  const isAdded = Boolean(addedKeys[key]);
+                  const isBusy = busyKey === key;
+                  return (
+                    <article key={release.id} className="theme-surface flex gap-4 p-4">
+                      <BookThumb title={release.title} coverUrl={release.coverUrl} />
+
+                      <div className="flex min-w-0 flex-1 flex-col justify-between gap-2.5">
+                        <div className="space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {!release.isRead && (
+                              <span
+                                className="rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase"
+                                style={{
+                                  backgroundColor: 'var(--accent-primary)',
+                                  color: 'var(--accent-contrast)',
+                                }}
+                              >
+                                New
+                              </span>
+                            )}
+                            {release.language && (
+                              <span
+                                className="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                                style={{
+                                  backgroundColor: 'var(--badge-bg)',
+                                  color: 'var(--badge-text)',
+                                }}
+                              >
+                                {languageDisplayName(release.language)}
+                              </span>
+                            )}
+                            {release.publishedDate && (
+                              <span
+                                className="text-[11px] font-semibold"
+                                style={{ color: 'var(--text-secondary)' }}
+                              >
+                                {release.publishedDate}
+                              </span>
+                            )}
+                          </div>
+
+                          <h3 className="text-base font-extrabold leading-snug">{release.title}</h3>
+                          <p className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                            {release.authorName}
+                          </p>
+                        </div>
+
+                        <div>
+                          <button
+                            type="button"
+                            disabled={isAdded || busyKey !== null}
+                            onClick={() => void handleAddReleaseToWishlist(release)}
+                            className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition disabled:opacity-60"
+                            style={{
+                              backgroundColor: isAdded
+                                ? 'var(--bg-surface-elevated)'
+                                : 'var(--accent-primary)',
+                              color: isAdded ? 'var(--text-primary)' : 'var(--accent-contrast)',
+                              border: isAdded ? '1px solid var(--border-color)' : 'none',
+                            }}
+                          >
+                            {isAdded ? <Check className="h-3.5 w-3.5" /> : <Heart className="h-3.5 w-3.5" />}
+                            {isAdded ? 'On Wishlist' : isBusy ? 'Adding...' : 'Add to Wishlist'}
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Three Suggestion Rails */}
+          {SUGGESTION_RAILS.map((rail) => {
+            const items = discover[rail.key];
+            return (
+              <section key={rail.key} className="space-y-3">
+                <div className="flex items-center gap-2 px-1">
+                  <Layers className="h-5 w-5" style={{ color: 'var(--accent-primary)' }} />
+                  <h2 className="text-lg font-extrabold sm:text-xl">{rail.title}</h2>
+                </div>
+
+                {items.length === 0 ? (
+                  <div
+                    className="theme-surface p-5 text-sm"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    {rail.emptyText}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    {items.map((item) => {
+                      const isAdded = Boolean(addedKeys[item.suggestionKey]);
+                      const isBusy = busyKey === item.suggestionKey;
+                      const authorsText =
+                        item.authors.length > 0 ? item.authors.join(', ') : 'Unknown Author';
+
+                      return (
+                        <article key={item.suggestionKey} className="theme-surface flex gap-4 p-4">
+                          <BookThumb title={item.title} coverUrl={item.coverUrl} />
+
+                          <div className="flex min-w-0 flex-1 flex-col justify-between gap-3">
+                            <div className="space-y-1.5">
+                              <span
+                                className="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-extrabold"
+                                style={{
+                                  backgroundColor: 'var(--badge-bg)',
+                                  color: 'var(--badge-text)',
+                                }}
+                              >
+                                {item.reason}
+                              </span>
+
+                              <h3 className="text-base font-extrabold leading-snug">{item.title}</h3>
+                              <p
+                                className="text-xs font-medium"
+                                style={{ color: 'var(--text-secondary)' }}
+                              >
+                                {authorsText}
+                              </p>
+
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                {item.language && (
+                                  <span
+                                    className="rounded-full px-2 py-0.5 font-bold"
+                                    style={{
+                                      backgroundColor: 'var(--bg-surface-elevated)',
+                                      color: 'var(--text-primary)',
+                                    }}
+                                  >
+                                    {languageDisplayName(item.language)}
+                                  </span>
+                                )}
+                                {item.publishedYear && (
+                                  <span
+                                    className="rounded-full px-2 py-0.5 font-semibold"
+                                    style={{
+                                      backgroundColor: 'var(--bg-surface-elevated)',
+                                      color: 'var(--text-secondary)',
+                                    }}
+                                  >
+                                    {item.publishedYear}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={isAdded || busyKey !== null}
+                                onClick={() => void handleAddSuggestionToWishlist(item)}
+                                className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition disabled:opacity-60"
+                                style={{
+                                  backgroundColor: isAdded
+                                    ? 'var(--bg-surface-elevated)'
+                                    : 'var(--accent-primary)',
+                                  color: isAdded ? 'var(--text-primary)' : 'var(--accent-contrast)',
+                                  border: isAdded ? '1px solid var(--border-color)' : 'none',
+                                }}
+                              >
+                                {isAdded ? (
+                                  <Check className="h-3.5 w-3.5" />
+                                ) : (
+                                  <Heart className="h-3.5 w-3.5" />
+                                )}
+                                {isAdded
+                                  ? 'On Wishlist'
+                                  : isBusy
+                                    ? 'Adding...'
+                                    : 'Add to Wishlist'}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => void handleDismissSuggestion(rail.key, item)}
+                                className="inline-flex items-center gap-1 rounded-xl px-3 py-2 text-xs font-bold transition"
+                                style={{
+                                  backgroundColor: 'var(--bg-surface-elevated)',
+                                  color: 'var(--text-secondary)',
+                                  border: '1px solid var(--border-color)',
+                                }}
+                              >
+                                <X className="h-3.5 w-3.5" />
+                                Not for me
+                              </button>
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      )}
+
+      <WatchedAuthorsPanel
+        open={authorsPanelOpen}
+        profileId={activeProfile.id}
+        onClose={() => setAuthorsPanelOpen(false)}
+      />
+
+      {celebrationMessage && (
+        <CelebrationPop
+          message={celebrationMessage}
+          onDone={() => setCelebrationMessage(null)}
+        />
+      )}
+    </div>
+  );
+}
