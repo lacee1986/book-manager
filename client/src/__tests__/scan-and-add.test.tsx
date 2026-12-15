@@ -434,4 +434,44 @@ describe('ScanAndAddView, BarcodeScanner, and ManualBookForm', () => {
     fireEvent.click(screen.getByRole('button', { name: /add manually/i }));
     expect(screen.getByRole('heading', { name: /add book manually/i })).toBeInTheDocument();
   });
+
+  it('clears stale lastIsbn when running a non-ISBN title search before opening ManualBookForm', async () => {
+    mockedApi.lookupIsbn.mockResolvedValue({
+      results: [
+        makeCandidate({
+          title: 'Egri csillagok',
+          authors: ['Gárdonyi Géza'],
+          isbn13: '9789631191233',
+          language: 'hu',
+        }),
+      ],
+      warnings: [],
+    });
+    mockedApi.searchBooks.mockResolvedValue({
+      results: [],
+      warnings: [],
+    });
+
+    render(<ScanAndAddView />);
+
+    // First look up an ISBN
+    const isbnScannerInput = screen.getByLabelText(/isbn-10 or isbn-13/i);
+    fireEvent.change(isbnScannerInput, { target: { value: '9789631191233' } });
+    fireEvent.submit(isbnScannerInput.closest('form')!);
+
+    expect(await screen.findByRole('heading', { name: 'Egri csillagok' })).toBeInTheDocument();
+
+    // Then perform a non-ISBN title search that yields no results
+    const searchInput = screen.getByLabelText(/search books/i);
+    fireEvent.change(searchInput, { target: { value: 'A Pál utcai fiúk' } });
+    fireEvent.submit(searchInput.closest('form')!);
+
+    expect(await screen.findByText(/no matching books found/i)).toBeInTheDocument();
+
+    // Open ManualBookForm from the empty state ("Add Book Manually")
+    fireEvent.click(screen.getByRole('button', { name: /add book manually/i }));
+
+    const manualIsbnInput = screen.getByLabelText(/isbn \(optional\)/i) as HTMLInputElement;
+    expect(manualIsbnInput.value).toBe('');
+  });
 });

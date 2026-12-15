@@ -190,9 +190,13 @@ export function ScanAndAddView({ onBookAdded }: ScanAndAddViewProps) {
   const profileId = activeProfile?.id;
 
   useEffect(() => {
+    requestCounterRef.current += 1;
+    setQuery('');
+    setLastIsbn('');
     setResults([]);
     setWarnings([]);
     setHasSearched(false);
+    setSearching(false);
     setSearchError(null);
     setActionError(null);
     setShowManualForm(false);
@@ -212,9 +216,7 @@ export function ScanAndAddView({ onBookAdded }: ScanAndAddViewProps) {
       setHasSearched(true);
 
       const normalizedIsbn = normalizeIsbn(trimmed);
-      if (normalizedIsbn) {
-        setLastIsbn(normalizedIsbn);
-      }
+      setLastIsbn(normalizedIsbn ?? '');
 
       try {
         const res =
