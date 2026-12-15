@@ -1,0 +1,135 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="space"] {
+  --bg-canvas: #0b1026;
+  --bg-canvas-accent: radial-gradient(circle at 20% 15%, rgba(56, 189, 248, 0.18), transparent 45%),
+    radial-gradient(circle at 82% 8%, rgba(167, 139, 250, 0.16), transparent 40%);
+  --bg-surface: #141c3a;
+  --bg-surface-elevated: #1c274f;
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --accent-primary: #38bdf8;
+  --accent-secondary: #a78bfa;
+  --accent-contrast: #082f49;
+  --border-color: rgba(148, 163, 184, 0.25);
+  --border-width: 1px;
+  --card-radius: 1rem;
+  --card-shadow: 0 12px 28px rgba(3, 7, 18, 0.45);
+  --shelf-plank-top: #334175;
+  --shelf-plank-front: linear-gradient(180deg, #25305a 0%, #171f3d 100%);
+  --shelf-plank-edge: #60a5fa;
+  --shelf-plank-shadow: 0 10px 18px rgba(2, 6, 23, 0.55);
+  --badge-bg: rgba(56, 189, 248, 0.18);
+  --badge-text: #7dd3fc;
+}
+
+[data-theme="forest"] {
+  --bg-canvas: #f2f7ef;
+  --bg-canvas-accent: radial-gradient(circle at 12% 10%, rgba(134, 239, 172, 0.35), transparent 45%),
+    radial-gradient(circle at 88% 20%, rgba(253, 224, 71, 0.2), transparent 38%);
+  --bg-surface: #ffffff;
+  --bg-surface-elevated: #f8fbf5;
+  --text-primary: #1c3124;
+  --text-secondary: #4b6956;
+  --accent-primary: #2f855a;
+  --accent-secondary: #d97706;
+  --accent-contrast: #ffffff;
+  --border-color: #cde0ce;
+  --border-width: 1px;
+  --card-radius: 1rem;
+  --card-shadow: 0 10px 24px rgba(28, 49, 36, 0.08);
+  --shelf-plank-top: #a47148;
+  --shelf-plank-front: linear-gradient(180deg, #8b5e34 0%, #6f4518 100%);
+  --shelf-plank-edge: #bc8a5f;
+  --shelf-plank-shadow: 0 8px 14px rgba(60, 38, 16, 0.22);
+  --badge-bg: #dcfce7;
+  --badge-text: #166534;
+}
+
+[data-theme="comic"] {
+  --bg-canvas: #fff9db;
+  --bg-canvas-accent: radial-gradient(circle at 18% 12%, rgba(250, 204, 21, 0.35), transparent 42%),
+    radial-gradient(circle at 85% 15%, rgba(59, 130, 246, 0.14), transparent 36%);
+  --bg-surface: #ffffff;
+  --bg-surface-elevated: #fef08a;
+  --text-primary: #111827;
+  --text-secondary: #374151;
+  --accent-primary: #ef4444;
+  --accent-secondary: #2563eb;
+  --accent-contrast: #ffffff;
+  --border-color: #111827;
+  --border-width: 2px;
+  --card-radius: 0.75rem;
+  --card-shadow: 4px 4px 0px #111827;
+  --shelf-plank-top: #fde047;
+  --shelf-plank-front: linear-gradient(180deg, #facc15 0%, #eab308 100%);
+  --shelf-plank-edge: #111827;
+  --shelf-plank-shadow: 4px 6px 0px #111827;
+  --badge-bg: #dbeafe;
+  --badge-text: #1e40af;
+}
+
+[data-theme="cozy"] {
+  --bg-canvas: #f8f2e7;
+  --bg-canvas-accent: radial-gradient(circle at 15% 10%, rgba(245, 158, 11, 0.16), transparent 45%),
+    radial-gradient(circle at 85% 12%, rgba(180, 83, 9, 0.1), transparent 40%);
+  --bg-surface: #fffdf8;
+  --bg-surface-elevated: #f3eadb;
+  --text-primary: #2c1e16;
+  --text-secondary: #6b5344;
+  --accent-primary: #b45309;
+  --accent-secondary: #7c2d12;
+  --accent-contrast: #fffbeb;
+  --border-color: #e4d5c1;
+  --border-width: 1px;
+  --card-radius: 0.875rem;
+  --card-shadow: 0 10px 24px rgba(44, 30, 22, 0.08);
+  --shelf-plank-top: #8d5b3c;
+  --shelf-plank-front: linear-gradient(180deg, #6b4226 0%, #4e2f1a 100%);
+  --shelf-plank-edge: #a67350;
+  --shelf-plank-shadow: 0 10px 18px rgba(44, 30, 22, 0.25);
+  --badge-bg: #fef3c7;
+  --badge-text: #92400e;
+}
+
+body {
+  margin: 0;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
+.theme-canvas {
+  background-color: var(--bg-canvas);
+  background-image: var(--bg-canvas-accent);
+  color: var(--text-primary);
+}
+
+.theme-surface {
+  background-color: var(--bg-surface);
+  border: var(--border-width) solid var(--border-color);
+  border-radius: var(--card-radius);
+  box-shadow: var(--card-shadow);
+}
+
+.shelf-plank {
+  position: relative;
+  height: 18px;
+  border-radius: 6px;
+  background: var(--shelf-plank-front);
+  border-top: 4px solid var(--shelf-plank-top);
+  border-bottom: 2px solid var(--shelf-plank-edge);
+  box-shadow: var(--shelf-plank-shadow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

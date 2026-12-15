@@ -1,0 +1,264 @@
+import { useState, type ReactNode } from 'react';
+import {
+  ArrowLeftRight,
+  Bell,
+  BookOpen,
+  Heart,
+  Palette,
+  ScanBarcode,
+  Settings,
+  Sparkles,
+} from 'lucide-react';
+import { useProfile } from '../context/ProfileContext';
+import { THEME_LIST, THEMES } from '../themes/themes';
+import { Avatar } from './Avatar';
+
+export type AppTab = 'shelf' | 'wishlist' | 'add' | 'discover';
+
+export interface AppShellProps {
+  activeTab: AppTab;
+  onTabChange: (tab: AppTab) => void;
+  unreadCount: number;
+  onOpenNotifications: () => void;
+  onOpenSettings: () => void;
+  ownedCount: number;
+  children: ReactNode;
+}
+
+const NAV_ITEMS: Array<{ id: AppTab; label: string; icon: typeof BookOpen }> = [
+  { id: 'shelf', label: 'Shelf', icon: BookOpen },
+  { id: 'wishlist', label: 'Wishlist', icon: Heart },
+  { id: 'add', label: 'Scan / Add', icon: ScanBarcode },
+  { id: 'discover', label: 'Discover', icon: Sparkles },
+];
+
+/**
+ * Responsive application shell with bottom tab navigation (< 1024px) adapting to a
+ * left sidebar (>= 1024px), profile switcher, quick theme menu, bell, and settings.
+ */
+export function AppShell({
+  activeTab,
+  onTabChange,
+  unreadCount,
+  onOpenNotifications,
+  onOpenSettings,
+  ownedCount,
+  children,
+}: AppShellProps) {
+  const { activeProfile, switchTheme, logoutToPicker } = useProfile();
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+
+  if (!activeProfile) {
+    return null;
+  }
+
+  const currentTheme = THEMES[activeProfile.themeId] ?? THEMES.space;
+
+  return (
+    <div className="theme-canvas flex min-h-screen flex-col lg:flex-row">
+      <nav
+        aria-label="Primary navigation"
+        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around px-2 py-2 backdrop-blur-md lg:static lg:inset-auto lg:w-64 lg:shrink-0 lg:flex-col lg:items-stretch lg:justify-between lg:p-4"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderTop: 'var(--border-width) solid var(--border-color)',
+          borderRight: 'var(--border-width) solid var(--border-color)',
+        }}
+      >
+        <div className="flex w-full items-center justify-around gap-1 lg:flex-col lg:items-stretch lg:gap-2">
+          <div className="mb-4 hidden items-center gap-3 px-2 pt-1 lg:flex">
+            <BookOpen className="h-6 w-6 shrink-0" style={{ color: 'var(--accent-primary)' }} />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-extrabold tracking-tight">Family Bookshelf</p>
+              <p className="truncate text-xs" style={{ color: 'var(--text-secondary)' }}>
+                {ownedCount} {ownedCount === 1 ? 'book' : 'books'} on shelf
+              </p>
+            </div>
+          </div>
+
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => onTabChange(item.id)}
+                className="flex flex-1 flex-col items-center justify-center gap-1 rounded-xl px-3 py-2 text-xs font-bold transition lg:flex-none lg:flex-row lg:justify-start lg:gap-3 lg:px-3.5 lg:py-2.5 lg:text-sm"
+                style={{
+                  backgroundColor: isActive ? 'var(--accent-primary)' : 'transparent',
+                  color: isActive ? 'var(--accent-contrast)' : 'var(--text-primary)',
+                }}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="hidden pt-4 lg:block">
+          <button
+            type="button"
+            onClick={logoutToPicker}
+            className="flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold transition"
+            style={{
+              backgroundColor: 'var(--bg-surface-elevated)',
+              color: 'var(--text-primary)',
+              border: '1px solid var(--border-color)',
+            }}
+          >
+            <ArrowLeftRight className="h-4 w-4" />
+            Switch Profile
+          </button>
+        </div>
+      </nav>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header
+          className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 px-4 py-3 backdrop-blur-md sm:px-6"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderBottom: 'var(--border-width) solid var(--border-color)',
+          }}
+        >
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={logoutToPicker}
+              className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-3 transition"
+              style={{
+                backgroundColor: 'var(--bg-surface-elevated)',
+                border: '1px solid var(--border-color)',
+              }}
+              title="Switch family profile"
+            >
+              <Avatar avatarId={activeProfile.avatarId} size={34} />
+              <span className="text-sm font-bold" style={{ color: 'var(--text-primary)' }}>
+                {activeProfile.name}
+              </span>
+              <span
+                className="rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize"
+                style={{ backgroundColor: 'var(--badge-bg)', color: 'var(--badge-text)' }}
+              >
+                {activeProfile.role}
+              </span>
+            </button>
+
+            <span
+              className="hidden rounded-full px-3 py-1 text-xs font-semibold sm:inline-flex"
+              style={{
+                backgroundColor: 'var(--bg-surface-elevated)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              {ownedCount} owned
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="relative">
+              <button
+                type="button"
+                aria-label={`Theme: ${currentTheme.name}`}
+                aria-haspopup="menu"
+                aria-expanded={themeMenuOpen}
+                onClick={() => setThemeMenuOpen((prev) => !prev)}
+                className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold sm:text-sm"
+                style={{
+                  backgroundColor: 'var(--bg-surface-elevated)',
+                  color: 'var(--text-primary)',
+                  border: '1px solid var(--border-color)',
+                }}
+              >
+                <Palette className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
+                <span className="hidden sm:inline">{currentTheme.name}</span>
+              </button>
+
+              {themeMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Select shelf theme"
+                  className="theme-surface absolute right-0 mt-2 w-56 p-1.5"
+                >
+                  {THEME_LIST.map((theme) => {
+                    const selected = activeProfile.themeId === theme.id;
+                    return (
+                      <button
+                        key={theme.id}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={selected}
+                        onClick={() => {
+                          setThemeMenuOpen(false);
+                          void switchTheme(theme.id);
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold transition"
+                        style={{
+                          backgroundColor: selected ? 'var(--badge-bg)' : 'transparent',
+                          color: selected ? 'var(--badge-text)' : 'var(--text-primary)',
+                        }}
+                      >
+                        <span
+                          className="h-4 w-4 shrink-0 rounded-full border"
+                          style={{
+                            backgroundColor: theme.previewColors.accent,
+                            borderColor: theme.previewColors.bg,
+                          }}
+                        />
+                        <span>{theme.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              aria-label="Notifications"
+              onClick={onOpenNotifications}
+              className="relative rounded-xl p-2 transition"
+              style={{
+                backgroundColor: 'var(--bg-surface-elevated)',
+                color: 'var(--text-primary)',
+                border: '1px solid var(--border-color)',
+              }}
+            >
+              <Bell className="h-5 w-5" />
+              {unreadCount > 0 && (
+                <span
+                  aria-label={`${unreadCount} unread notifications`}
+                  className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-extrabold"
+                  style={{
+                    backgroundColor: 'var(--accent-primary)',
+                    color: 'var(--accent-contrast)',
+                  }}
+                >
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              aria-label="Settings"
+              onClick={onOpenSettings}
+              className="rounded-xl p-2 transition"
+              style={{
+                backgroundColor: 'var(--bg-surface-elevated)',
+                color: 'var(--text-primary)',
+                border: '1px solid var(--border-color)',
+              }}
+            >
+              <Settings className="h-5 w-5" />
+            </button>
+          </div>
+        </header>
+
+        <main className="flex-1 px-4 py-6 pb-24 sm:px-6 lg:pb-8">{children}</main>
+      </div>
+    </div>
+  );
+}

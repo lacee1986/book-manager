@@ -207,4 +207,77 @@ describe('Health, Profiles & Household PIN API', () => {
     expect(authClearPin.status).toBe(200);
     expect(await authClearPin.json()).toEqual({ hasPin: false });
   });
+
+  it('allows switching profile theme via PATCH /api/profiles/:id/theme without PIN even when PIN is set', async () => {
+    const createRes = await app.request('/api/profiles', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Bence',
+        avatarId: 'dino',
+        role: 'parent',
+        themeId: 'space',
+      }),
+    });
+    expect(createRes.status).toBe(201);
+    const { profile: parent } = await createRes.json();
+
+    const kidRes = await app.request('/api/profiles', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Zorka',
+        avatarId: 'fox',
+        role: 'kid',
+        themeId: 'forest',
+      }),
+    });
+    expect(kidRes.status).toBe(201);
+    const { profile: kid } = await kidRes.json();
+
+    // Set household PIN so admin routes require X-Parent-Pin
+    const pinRes = await app.request('/api/pin', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin: '4321' }),
+    });
+    expect(pinRes.status).toBe(200);
+
+    // Kid can switch theme without X-Parent-Pin
+    const themeRes = await app.request(`/api/profiles/${kid.id}/theme`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ themeId: 'comic' }),
+    });
+    expect(themeRes.status).toBe(200);
+    const updated = await themeRes.json();
+    expect(updated.profile).toMatchObject({
+      id: kid.id,
+      name: 'Zorka',
+      themeId: 'comic',
+    });
+
+    // Persists in database
+    const listRes = await app.request('/api/profiles');
+    const listBody = await listRes.json();
+    const persistedKid = listBody.profiles.find((p: { id: string }) => p.id === kid.id);
+    expect(persistedKid.themeId).toBe('comic');
+    expect(parent.themeId).toBe('space');
+
+    // Invalid theme returns 400
+    const badThemeRes = await app.request(`/api/profiles/${kid.id}/theme`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ themeId: 'neon' }),
+    });
+    expect(badThemeRes.status).toBe(400);
+
+    // Unknown profile returns 404
+    const missingRes = await app.request('/api/profiles/does-not-exist/theme', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ themeId: 'cozy' }),
+    });
+    expect(missingRes.status).toBe(404);
+  });
 });

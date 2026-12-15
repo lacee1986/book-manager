@@ -285,6 +285,36 @@ export function registerProfileRoutes(app: Hono, db: DatabaseSync): void {
     return c.json({ profile: updated });
   });
 
+  app.patch('/api/profiles/:id/theme', async (c) => {
+    const id = c.req.param('id');
+    const existing = db
+      .prepare('SELECT id, name, avatar_id, role, theme_id, reading_languages, created_at FROM profiles WHERE id = ?')
+      .get(id) as ProfileRow | undefined;
+
+    if (!existing) {
+      return c.json({ error: 'Profile not found' }, 404);
+    }
+
+    const body = await readJsonBody(c);
+    if (!body) {
+      return c.json({ error: 'Invalid JSON body' }, 400);
+    }
+
+    if (typeof body.themeId !== 'string' || !VALID_THEMES.has(body.themeId as ThemeId)) {
+      return c.json({ error: 'Invalid themeId' }, 400);
+    }
+
+    const nextThemeId = body.themeId as ThemeId;
+    db.prepare('UPDATE profiles SET theme_id = ? WHERE id = ?').run(nextThemeId, id);
+
+    const profile: Profile = {
+      ...mapProfileRow(existing),
+      themeId: nextThemeId,
+    };
+
+    return c.json({ profile });
+  });
+
   app.delete('/api/profiles/:id', pinGuard, (c) => {
     const id = c.req.param('id');
     const result = db.prepare('DELETE FROM profiles WHERE id = ?').run(id);
