@@ -489,4 +489,59 @@ describe('Author New-Release Checker & Notifications', () => {
     const scheduler = startReleaseScheduler(db, config);
     expect(() => scheduler.stop()).not.toThrow();
   });
+
+  it('ignores reprint publish_date when first_publish_year is backlist (e.g. 2005 with 2026 reprint)', async () => {
+    seedBook(db, {
+      id: 'b-backlist-seed',
+      profileId: 'leo',
+      placement: 'owned',
+      title: 'Percy 1',
+      authors: ['Rick Riordan'],
+      isbn13: '9780786838653',
+      language: 'en',
+    });
+
+    const mockFetch = vi.fn(async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('openlibrary.org')) {
+        return jsonResponse({
+          docs: [
+            {
+              key: '/works/OL2005W',
+              title: 'Backlist Book With 2026 Reprint',
+              author_name: ['Rick Riordan'],
+              isbn: ['9780140002005'],
+              language: ['eng'],
+              first_publish_year: 2005,
+              publish_date: ['2026-01-01'],
+            },
+            {
+              key: '/works/OL2026W',
+              title: 'Genuine 2026 Release',
+              author_name: ['Rick Riordan'],
+              isbn: ['9780140002026'],
+              language: ['eng'],
+              first_publish_year: 2026,
+              publish_date: ['2024-01-01', '2026-06-15'],
+            },
+          ],
+        });
+      }
+      return jsonResponse({ items: [] });
+    }) as unknown as typeof fetch;
+
+    const result = await runReleaseCheck(db, {
+      profileId: 'leo',
+      fetchFn: mockFetch,
+      now: fixedNow,
+    });
+    expect(result.createdCount).toBe(1);
+
+    const notifs = db
+      .prepare('SELECT title, published_date FROM notifications WHERE profile_id = ?')
+      .all('leo') as Array<{ title: string; published_date: string | null }>;
+    expect(notifs).toEqual([
+      { title: 'Genuine 2026 Release', published_date: '2026-06-15' },
+    ]);
+  });
 });

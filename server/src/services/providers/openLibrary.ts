@@ -126,14 +126,37 @@ function extractCoverUrl(
   return null;
 }
 
+function extractYearFromDateString(rawDate: string): number | null {
+  const match = rawDate.match(/\b(\d{4})\b/);
+  if (match) {
+    const year = Number(match[1]);
+    return Number.isInteger(year) ? year : null;
+  }
+  const parsed = Date.parse(rawDate);
+  if (!Number.isNaN(parsed)) {
+    return new Date(parsed).getUTCFullYear();
+  }
+  return null;
+}
+
 function extractPublishedDate(doc: OpenLibraryDoc, publishedYear: number | null): string | null {
   if (typeof doc.first_publish_date === 'string' && doc.first_publish_date.trim()) {
     return doc.first_publish_date.trim();
   }
   if (Array.isArray(doc.publish_date)) {
     for (const entry of doc.publish_date) {
-      if (typeof entry === 'string' && entry.trim()) {
-        return entry.trim();
+      if (typeof entry !== 'string') {
+        continue;
+      }
+      const trimmed = entry.trim();
+      if (!trimmed) {
+        continue;
+      }
+      if (publishedYear === null) {
+        return trimmed;
+      }
+      if (extractYearFromDateString(trimmed) === publishedYear) {
+        return trimmed;
       }
     }
   }
