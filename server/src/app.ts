@@ -1,0 +1,21 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { Hono } from 'hono';
+import type { AppConfig } from './config.js';
+import { registerProfileRoutes } from './routes/profiles.js';
+
+export interface AppDependencies {
+  db: DatabaseSync;
+  config: AppConfig;
+  runReleaseCheck?: () => Promise<number>;
+}
+
+/**
+ * Creates and wires the Hono API application.
+ */
+export function createApp(deps: AppDependencies): Hono {
+  const app = new Hono();
+
+  registerProfileRoutes(app, deps.db);
+
+  return app;
+}
