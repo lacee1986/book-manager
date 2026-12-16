@@ -171,7 +171,7 @@ function AddToShelfSlot({ onOpenAdd }: { onOpenAdd: () => void }) {
       <button
         type="button"
         onClick={onOpenAdd}
-        aria-label="Scan / Add book to shelf"
+        aria-label="Add books to shelf"
         className="flex aspect-[2/3] w-full flex-col items-center justify-center gap-2 rounded-r-lg rounded-l-sm border-2 border-dashed p-3 text-center transition hover:opacity-90"
         style={{
           borderColor: 'var(--accent-primary)',
@@ -185,7 +185,7 @@ function AddToShelfSlot({ onOpenAdd }: { onOpenAdd: () => void }) {
         >
           <Plus className="h-5 w-5" />
         </span>
-        <span className="text-xs font-extrabold sm:text-sm">+ Scan / Add</span>
+        <span className="text-xs font-extrabold sm:text-sm">+ Add Books</span>
       </button>
     </div>
   );
@@ -237,7 +237,7 @@ function ShelfRows({
     <div className="space-y-8">
       {rows.map((row, rowIndex) => (
         <div key={rowIndex} className="space-y-0">
-          <div className="grid grid-cols-2 items-end gap-4 px-2 sm:grid-cols-3 sm:gap-5 sm:px-4 md:grid-cols-4 lg:grid-cols-5">
+          <div className="grid grid-cols-2 items-start gap-4 px-2 pb-3 sm:grid-cols-3 sm:gap-5 sm:px-4 md:grid-cols-4 lg:grid-cols-5">
             {row.map((slot) => {
               if (slot.kind === 'book') {
                 return (
@@ -245,6 +245,7 @@ function ShelfRows({
                     key={slot.book.id}
                     book={slot.book}
                     onSelect={onSelectBook}
+                    priority={rowIndex === 0}
                   />
                 );
               }
@@ -482,7 +483,7 @@ export function IllustratedShelf({ onOpenAdd, onBooksCountChange }: IllustratedS
               <BookOpen className="h-10 w-10" style={{ color: 'var(--accent-primary)' }} />
               <p className="text-base font-extrabold">Your bookshelf is ready for its first book!</p>
               <p className="max-w-md text-xs sm:text-sm" style={{ color: 'var(--text-secondary)' }}>
-                Scan a barcode or search by title to place your favorite stories on the shelf.
+                Search by title, author, or ISBN to place your favorite stories on the shelf.
               </p>
             </div>
             <ShelfRows
@@ -523,7 +524,7 @@ export function IllustratedShelf({ onOpenAdd, onBooksCountChange }: IllustratedS
                     color: 'var(--accent-contrast)',
                   }}
                 >
-                  + Scan / Add
+                  + Add Books
                 </button>
               </div>
             </div>

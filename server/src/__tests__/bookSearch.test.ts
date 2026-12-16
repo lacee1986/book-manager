@@ -5,7 +5,11 @@ import { loadConfig } from '../config.js';
 import { openDatabase } from '../db/database.js';
 import { searchBooksForProfile, lookupIsbnForProfile } from '../services/bookSearch.js';
 import { searchOpenLibrary, lookupOpenLibraryIsbn } from '../services/providers/openLibrary.js';
-import { searchGoogleBooks } from '../services/providers/googleBooks.js';
+import {
+  isGoogleBooksRateLimited,
+  resetGoogleBooksRateLimit,
+  searchGoogleBooks,
+} from '../services/providers/googleBooks.js';
 
 function seedProfile(
   db: DatabaseSync,
@@ -65,12 +69,14 @@ describe('International Book Search Aggregation & Caching', () => {
   let db: DatabaseSync;
 
   beforeEach(() => {
+    resetGoogleBooksRateLimit();
     db = openDatabase(':memory:');
     seedProfile(db, 'leo', 'Leo', 'kid');
     seedProfile(db, 'mom', 'Mom', 'parent');
   });
 
   afterEach(() => {
+    resetGoogleBooksRateLimit();
     db.close();
   });
 
@@ -585,5 +591,55 @@ describe('International Book Search Aggregation & Caching', () => {
     expect(res.warnings).toHaveLength(1);
     expect(res.warnings[0]).not.toContain('AIzaSecretDemoKey123');
     expect(res.warnings[0]).toContain('key=[REDACTED]');
+  });
+
+  it('suppresses Google Books HTTP 429 warning when Open Library succeeds, activates cooldown, and skips api_cache', async () => {
+    let googleCallCount = 0;
+
+    const mockFetch = vi.fn(async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('openlibrary.org/search.json')) {
+        return jsonResponse({
+          docs: [
+            {
+              key: '/works/OL777W',
+              title: 'Dog Man',
+              author_name: ['Dav Pilkey'],
+              isbn: ['9780545581608'],
+              language: ['eng'],
+              cover_i: 812345,
+            },
+          ],
+        });
+      }
+      if (url.includes('googleapis.com/books/v1/volumes')) {
+        googleCallCount += 1;
+        return new Response('Too Many Requests', {
+          status: 429,
+          headers: { 'Retry-After': '120' },
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as unknown as typeof fetch;
+
+    const first = await searchBooksForProfile(db, 'leo', 'Dog Man', { fetchFn: mockFetch });
+    expect(first.warnings).toEqual([]);
+    expect(first.results).toHaveLength(1);
+    expect(first.results[0].coverUrl).toBe(
+      'https://covers.openlibrary.org/b/id/812345-M.jpg?default=false'
+    );
+    expect(googleCallCount).toBe(1);
+    expect(isGoogleBooksRateLimited()).toBe(true);
+
+    // Partial failure should not write to 6h api_cache
+    const cacheCount = db.prepare('SELECT COUNT(*) AS count FROM api_cache').get() as {
+      count: number;
+    };
+    expect(cacheCount.count).toBe(0);
+
+    // Subsequent search while cooled down skips calling Google Books HTTP endpoint altogether
+    const second = await searchBooksForProfile(db, 'leo', 'Cat Kid', { fetchFn: mockFetch });
+    expect(second.warnings).toEqual([]);
+    expect(googleCallCount).toBe(1);
   });
 });

@@ -20,6 +20,7 @@ import {
 } from '@family-bookshelf/shared';
 import { useProfile } from '../context/ProfileContext';
 import { ApiError, api, type CreateBookInput } from '../lib/api';
+import { toFastCoverUrl } from '../lib/covers';
 import { BarcodeScanner } from './BarcodeScanner';
 import { CelebrationPop } from './CelebrationPop';
 import { ManualBookForm } from './ManualBookForm';
@@ -105,18 +106,21 @@ function DuplicateBadge({ duplicate }: { duplicate: DuplicateInfo }) {
 }
 
 function CandidateCover({ title, coverUrl }: { title: string; coverUrl: string | null }) {
+  const fastSrc = toFastCoverUrl(coverUrl);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     setFailed(false);
-  }, [coverUrl]);
+  }, [fastSrc]);
 
-  if (coverUrl && !failed) {
+  if (fastSrc && !failed) {
     return (
       <img
-        src={coverUrl}
+        src={fastSrc}
         alt={`${title} cover`}
         onError={() => setFailed(true)}
+        loading="lazy"
+        decoding="async"
         className="h-32 w-22 shrink-0 rounded-lg object-cover shadow-sm"
       />
     );
@@ -386,7 +390,7 @@ export function ScanAndAddView({ onBookAdded }: ScanAndAddViewProps) {
       <section className="theme-surface space-y-5 p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="font-display text-xl font-bold sm:text-2xl">Scan &amp; Add Books</h1>
+            <h1 className="font-display text-xl font-bold sm:text-2xl">Add Books</h1>
             <p className="text-xs sm:text-sm" style={{ color: 'var(--text-secondary)' }}>
               Search English, Hungarian, or international editions, or add a book manually
             </p>

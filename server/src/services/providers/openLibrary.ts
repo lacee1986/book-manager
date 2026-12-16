@@ -146,10 +146,10 @@ function extractCoverUrl(
   coverEditionKey: unknown
 ): string | null {
   if (typeof coverId === 'number' && Number.isInteger(coverId) && coverId > 0) {
-    return `https://covers.openlibrary.org/b/id/${coverId}-L.jpg?default=false`;
+    return `https://covers.openlibrary.org/b/id/${coverId}-M.jpg?default=false`;
   }
   if (typeof coverEditionKey === 'string' && coverEditionKey.trim()) {
-    return `https://covers.openlibrary.org/b/olid/${coverEditionKey.trim()}-L.jpg?default=false`;
+    return `https://covers.openlibrary.org/b/olid/${coverEditionKey.trim()}-M.jpg?default=false`;
   }
   return null;
 }

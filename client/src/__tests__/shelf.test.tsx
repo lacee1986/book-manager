@@ -149,8 +149,8 @@ describe('IllustratedShelf, BookCoverCard, and BookDetailModal', () => {
     fireEvent.click(screen.getByRole('button', { name: /^all$/i }));
     expect(screen.getByText('A Pál utcai fiúk')).toBeInTheDocument();
 
-    // + Scan / Add slot triggers onOpenAdd
-    fireEvent.click(screen.getByRole('button', { name: /scan \/ add/i }));
+    // + Add Books slot triggers onOpenAdd
+    fireEvent.click(screen.getByRole('button', { name: /add books/i }));
     expect(onOpenAdd).toHaveBeenCalledTimes(1);
   });
 

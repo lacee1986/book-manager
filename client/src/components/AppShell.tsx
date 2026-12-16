@@ -3,9 +3,9 @@ import {
   ArrowLeftRight,
   Bell,
   BookOpen,
+  BookPlus,
   Heart,
   Palette,
-  ScanBarcode,
   Settings,
   Sparkles,
 } from 'lucide-react';
@@ -28,7 +28,7 @@ export interface AppShellProps {
 const NAV_ITEMS: Array<{ id: AppTab; label: string; icon: typeof BookOpen }> = [
   { id: 'shelf', label: 'Shelf', icon: BookOpen },
   { id: 'wishlist', label: 'Wishlist', icon: Heart },
-  { id: 'add', label: 'Scan / Add', icon: ScanBarcode },
+  { id: 'add', label: 'Add Books', icon: BookPlus },
   { id: 'discover', label: 'Discover', icon: Sparkles },
 ];
 

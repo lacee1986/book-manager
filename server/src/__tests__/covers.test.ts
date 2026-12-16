@@ -216,4 +216,54 @@ describe('Cover Upload, Caching & Safe Serving', () => {
     expect(chunksPulled).toBeLessThanOrEqual(7);
     expect(fs.existsSync(coversDir) ? fs.readdirSync(coversDir) : []).toEqual([]);
   });
+
+  it('proxies allowlisted cover URLs via GET /api/covers/proxy, caches on disk, and blocks disallowed hosts', async () => {
+    const mockFetch = vi.fn<typeof fetch>(async () => {
+      return new Response(TINY_JPEG, {
+        status: 200,
+        headers: { 'Content-Type': 'image/jpeg' },
+      });
+    });
+
+    const proxyApp = createApp({
+      db,
+      config: loadConfig({ DATA_DIR: tempRoot }),
+      fetchFn: mockFetch,
+    });
+
+    // Reject missing or non-allowlisted hosts (SSRF guard)
+    expect((await proxyApp.request('/api/covers/proxy')).status).toBe(400);
+    expect(
+      (await proxyApp.request('/api/covers/proxy?url=https%3A%2F%2F127.0.0.1%2Fsecret.jpg')).status
+    ).toBe(400);
+    expect(
+      (await proxyApp.request('/api/covers/proxy?url=https%3A%2F%2Fexample.com%2Fcover.jpg')).status
+    ).toBe(400);
+    expect(mockFetch).not.toHaveBeenCalled();
+
+    // Allowlisted host fetches once and serves cached bytes on repeat requests
+    const olUrl = encodeURIComponent('https://covers.openlibrary.org/b/id/98765-M.jpg?default=false');
+    const first = await proxyApp.request(`/api/covers/proxy?url=${olUrl}`);
+    expect(first.status).toBe(200);
+    expect(first.headers.get('content-type')).toBe('image/jpeg');
+    expect(first.headers.get('cache-control')).toContain('max-age=604800');
+    expect(Buffer.from(await first.arrayBuffer()).equals(TINY_JPEG)).toBe(true);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+
+    const second = await proxyApp.request(`/api/covers/proxy?url=${olUrl}`);
+    expect(second.status).toBe(200);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+
+    // Non-image / 404 upstream returns 404
+    const missFetch = vi.fn<typeof fetch>(async () => new Response('Not Found', { status: 404 }));
+    const missApp = createApp({
+      db,
+      config: loadConfig({ DATA_DIR: tempRoot }),
+      fetchFn: missFetch,
+    });
+    const missing = await missApp.request(
+      `/api/covers/proxy?url=${encodeURIComponent('https://covers.openlibrary.org/b/id/404-M.jpg?default=false')}`
+    );
+    expect(missing.status).toBe(404);
+  });
 });

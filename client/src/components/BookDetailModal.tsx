@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type ChangeEvent, type FormEvent } from 're
 import { Camera, Star, Trash2, X } from 'lucide-react';
 import { languageDisplayName, type Book, type ReadingStatus } from '@family-bookshelf/shared';
 import { api } from '../lib/api';
+import { toFastCoverUrl } from '../lib/covers';
 import { resolveBookCoverUrl } from './BookCoverCard';
 
 export interface BookDetailModalProps {
@@ -68,7 +69,9 @@ export function BookDetailModal({ book, onClose, onUpdated, onDeleted }: BookDet
     return null;
   }
 
-  const coverSrc = resolveBookCoverUrl(book);
+  const coverSrc = book.localCoverFilename?.trim()
+    ? resolveBookCoverUrl(book)
+    : (toFastCoverUrl(book.coverUrl, { highRes: true }) ?? resolveBookCoverUrl(book));
   const showCoverImage = Boolean(coverSrc) && !imgFailed;
   const authorsText = book.authors.length > 0 ? book.authors.join(', ') : 'Unknown Author';
 

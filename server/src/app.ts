@@ -59,7 +59,7 @@ export function createApp(deps: AppDependencies): Hono {
     coversDir: deps.config.coversDir,
     fetchFn: deps.fetchFn,
   });
-  registerCoverRoutes(app, deps.config.coversDir);
+  registerCoverRoutes(app, deps.config.coversDir, deps.fetchFn);
   registerSearchRoutes(app, deps.db, deps.config, deps.fetchFn);
   registerDiscoverRoutes(app, deps.db, deps.config, {
     runReleaseCheck: deps.runReleaseCheck,

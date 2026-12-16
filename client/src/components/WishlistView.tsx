@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MotionConfig } from 'motion/react';
-import { Check, Eye, Heart, Plus, Sparkles } from 'lucide-react';
+import { Check, ExternalLink, Eye, Heart, Plus, Sparkles } from 'lucide-react';
 import type { Book } from '@family-bookshelf/shared';
 import { useProfile } from '../context/ProfileContext';
 import { api, type FamilyWishlistGroup } from '../lib/api';
@@ -47,6 +47,14 @@ function chunkItems<T>(items: T[], size: number): T[][] {
   return chunks;
 }
 
+function buildEasonsSearchUrl(book: Pick<Book, 'title' | 'authors'>): string {
+  const firstAuthor = book.authors.find(
+    (author) => author.trim() && author.trim().toLowerCase() !== 'unknown author'
+  );
+  const query = firstAuthor ? `${book.title.trim()} ${firstAuthor.trim()}` : book.title.trim();
+  return `https://www.easons.com/search?q=${encodeURIComponent(query)}`;
+}
+
 interface WishlistRowsProps {
   books: Book[];
   columns: number;
@@ -70,28 +78,45 @@ function WishlistRows({
     <div className="space-y-8">
       {rows.map((row, rowIdx) => (
         <div key={rowIdx} className="space-y-0">
-          <div className="grid grid-cols-2 items-end gap-4 px-2 sm:grid-cols-3 sm:gap-5 sm:px-4 md:grid-cols-4 lg:grid-cols-5">
+          <div className="grid grid-cols-2 items-start gap-4 px-2 pb-3 sm:grid-cols-3 sm:gap-5 sm:px-4 md:grid-cols-4 lg:grid-cols-5">
             {row.map((book) => (
               <BookCoverCard
                 key={book.id}
                 book={book}
                 onSelect={onSelectBook}
+                priority={rowIdx === 0}
                 footerAction={
-                  readOnly || !onGotIt ? undefined : (
-                    <button
-                      type="button"
-                      disabled={movingBookId === book.id}
-                      onClick={() => onGotIt(book)}
-                      className="flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold transition disabled:opacity-60"
+                  <div className="flex flex-col gap-1.5">
+                    {!readOnly && onGotIt && (
+                      <button
+                        type="button"
+                        disabled={movingBookId === book.id}
+                        onClick={() => onGotIt(book)}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold transition disabled:opacity-60"
+                        style={{
+                          backgroundColor: 'var(--accent-primary)',
+                          color: 'var(--accent-contrast)',
+                        }}
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        {movingBookId === book.id ? 'Moving...' : 'Got it!'}
+                      </button>
+                    )}
+                    <a
+                      href={buildEasonsSearchUrl(book)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex w-full items-center justify-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-bold transition hover:opacity-85"
                       style={{
-                        backgroundColor: 'var(--accent-primary)',
-                        color: 'var(--accent-contrast)',
+                        backgroundColor: 'var(--bg-surface-elevated)',
+                        color: 'var(--text-secondary)',
+                        border: '1px solid var(--border-color)',
                       }}
                     >
-                      <Check className="h-3.5 w-3.5" />
-                      {movingBookId === book.id ? 'Moving...' : 'Got it!'}
-                    </button>
-                  )
+                      <ExternalLink className="h-3 w-3 shrink-0" />
+                      <span>Check on Easons</span>
+                    </a>
+                  </div>
                 }
               />
             ))}
@@ -313,7 +338,7 @@ export function WishlistView({ onOpenAdd, onBookMovedToShelf }: WishlistViewProp
               <Sparkles className="h-9 w-9" style={{ color: 'var(--accent-primary)' }} />
               <p className="text-base font-extrabold">Your wishlist is empty right now</p>
               <p className="max-w-md text-xs sm:text-sm" style={{ color: 'var(--text-secondary)' }}>
-                Save books you want to read next from Scan / Add or Discover.
+                Save books you want to read next from Add Books or Discover.
               </p>
               {onOpenAdd && (
                 <button
@@ -326,7 +351,7 @@ export function WishlistView({ onOpenAdd, onBookMovedToShelf }: WishlistViewProp
                   }}
                 >
                   <Plus className="h-4 w-4" />
-                  Scan / Add
+                  Add Books
                 </button>
               )}
             </div>

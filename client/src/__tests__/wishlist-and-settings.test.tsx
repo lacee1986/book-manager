@@ -170,6 +170,12 @@ describe('WishlistView, CelebrationPop, Parent Peek & ParentSettingsModal', () =
 
     fireEvent.click(within(tuskevarCard).getByRole('button', { name: /got it!/i }));
 
+    const easonsLink = within(tuskevarCard).getByRole('link', { name: /check on easons/i });
+    expect(easonsLink).toHaveAttribute(
+      'href',
+      'https://www.easons.com/search?q=T%C3%BCskev%C3%A1r%20Fekete%20Istv%C3%A1n'
+    );
+
     await waitFor(() => {
       expect(mockedApi.markGotIt).toHaveBeenCalledWith('kid-1', 'w1');
     });
@@ -230,9 +236,13 @@ describe('WishlistView, CelebrationPop, Parent Peek & ParentSettingsModal', () =
     expect(mockedApi.getFamilyWishlists).toHaveBeenCalledWith('parent-1');
     expect(within(familySection).getByText('Percy Jackson: The Lightning Thief')).toBeInTheDocument();
 
-    // Read-only: no "Got it!" or delete buttons inside Family Wishlists
+    // Read-only: no "Got it!" or delete buttons inside Family Wishlists, but includes Check on Easons link
     expect(within(familySection).queryByRole('button', { name: /got it!/i })).not.toBeInTheDocument();
     expect(within(familySection).queryByRole('button', { name: /delete/i })).not.toBeInTheDocument();
+    expect(within(familySection).getByRole('link', { name: /check on easons/i })).toHaveAttribute(
+      'href',
+      'https://www.easons.com/search?q=Percy%20Jackson%3A%20The%20Lightning%20Thief%20Rick%20Riordan'
+    );
 
     // Switch kid peek tab to Zorka
     fireEvent.click(within(familySection).getByRole('button', { name: /zorka/i }));

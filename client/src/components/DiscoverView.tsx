@@ -22,6 +22,7 @@ import {
 } from '@family-bookshelf/shared';
 import { useProfile } from '../context/ProfileContext';
 import { ApiError, api, type CreateBookInput } from '../lib/api';
+import { toFastCoverUrl } from '../lib/covers';
 import { CelebrationPop } from './CelebrationPop';
 
 export interface DiscoverViewProps {
@@ -99,16 +100,17 @@ function BookThumb({
   onZoom?: () => void;
   onImageError?: () => void;
 }) {
+  const fastSrc = toFastCoverUrl(coverUrl);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     setFailed(false);
-  }, [coverUrl]);
+  }, [fastSrc]);
 
-  if (coverUrl && !failed) {
+  if (fastSrc && !failed) {
     const img = (
       <img
-        src={coverUrl}
+        src={fastSrc}
         alt={`${title} cover`}
         onError={() => {
           setFailed(true);
@@ -120,6 +122,8 @@ function BookThumb({
             onImageError?.();
           }
         }}
+        loading="lazy"
+        decoding="async"
         className="h-36 w-24 shrink-0 rounded-r-lg rounded-l-sm object-cover shadow-md transition-transform group-hover/cover:scale-[1.03] sm:h-40 sm:w-28"
       />
     );

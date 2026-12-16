@@ -9,7 +9,7 @@ import { authorsCompatible } from './authorMatch.js';
 import { annotateDuplicates } from './duplicateGuard.js';
 import { formatProviderErrorMessage } from './providers/normalize.js';
 import { lookupOpenLibraryIsbn, searchOpenLibrary } from './providers/openLibrary.js';
-import { searchGoogleBooks } from './providers/googleBooks.js';
+import { GoogleBooksRateLimitError, searchGoogleBooks } from './providers/googleBooks.js';
 
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
@@ -228,22 +228,36 @@ async function resolveWithCacheAndProviders(
 
   const warnings: string[] = [];
   const combined: BookCandidate[] = [];
+  let hasPartialFailure = false;
 
   if (olSettled.status === 'fulfilled') {
     combined.push(...olSettled.value);
   } else {
+    hasPartialFailure = true;
     warnings.push(`Open Library search unavailable: ${formatProviderErrorMessage(olSettled.reason)}`);
   }
 
   if (gbSettled.status === 'fulfilled') {
     combined.push(...gbSettled.value);
   } else {
-    warnings.push(`Google Books search unavailable: ${formatProviderErrorMessage(gbSettled.reason)}`);
+    hasPartialFailure = true;
+    const isRateLimited = gbSettled.reason instanceof GoogleBooksRateLimitError;
+    if (isRateLimited) {
+      if (olSettled.status !== 'fulfilled') {
+        warnings.push(
+          'Google Books is temporarily rate-limited; try again in a few minutes or add the book manually.'
+        );
+      }
+    } else {
+      warnings.push(
+        `Google Books search unavailable: ${formatProviderErrorMessage(gbSettled.reason)}`
+      );
+    }
   }
 
   const merged = deduplicateAndMerge(combined, { isIsbnLookup: opts?.isIsbnLookup });
 
-  if (warnings.length === 0) {
+  if (!hasPartialFailure) {
     writeCachedCandidates(db, cacheKey, merged);
   }
 

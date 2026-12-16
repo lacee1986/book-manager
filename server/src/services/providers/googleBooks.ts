@@ -2,6 +2,41 @@ import { type BookCandidate, normalizeIsbn } from '@family-bookshelf/shared';
 import { extractUniqueStrings, normalizeLanguageCode } from './normalize.js';
 
 const DEFAULT_TIMEOUT_MS = 6000;
+const DEFAULT_RATE_LIMIT_COOLDOWN_MS = 15 * 60 * 1000;
+const MIN_RATE_LIMIT_COOLDOWN_MS = 60 * 1000;
+const MAX_RATE_LIMIT_COOLDOWN_MS = 60 * 60 * 1000;
+
+let rateLimitedUntil = 0;
+
+export class GoogleBooksRateLimitError extends Error {
+  readonly retryAfterMs: number;
+
+  constructor(retryAfterMs: number) {
+    super('Google Books HTTP 429');
+    this.name = 'GoogleBooksRateLimitError';
+    this.retryAfterMs = retryAfterMs;
+  }
+}
+
+export function resetGoogleBooksRateLimit(): void {
+  rateLimitedUntil = 0;
+}
+
+export function isGoogleBooksRateLimited(now = Date.now()): boolean {
+  return now < rateLimitedUntil;
+}
+
+function parseRetryAfterMs(headerValue: string | null): number {
+  if (!headerValue) {
+    return DEFAULT_RATE_LIMIT_COOLDOWN_MS;
+  }
+  const seconds = Number(headerValue.trim());
+  if (Number.isFinite(seconds) && seconds > 0) {
+    const ms = Math.round(seconds * 1000);
+    return Math.min(MAX_RATE_LIMIT_COOLDOWN_MS, Math.max(MIN_RATE_LIMIT_COOLDOWN_MS, ms));
+  }
+  return DEFAULT_RATE_LIMIT_COOLDOWN_MS;
+}
 
 interface GoogleVolumeIdentifier {
   type?: unknown;
@@ -131,6 +166,11 @@ async function fetchGoogleVolumes(
   apiKey?: string,
   opts?: { fetchFn?: typeof fetch; timeoutMs?: number }
 ): Promise<GoogleRecentWorkCandidate[]> {
+  const now = Date.now();
+  if (now < rateLimitedUntil) {
+    throw new GoogleBooksRateLimitError(rateLimitedUntil - now);
+  }
+
   const fetchFn = opts?.fetchFn ?? fetch;
   const timeoutMs = opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   if (apiKey?.trim()) {
@@ -142,7 +182,18 @@ async function fetchGoogleVolumes(
     signal: AbortSignal.timeout(timeoutMs),
   });
 
+  if (response.status === 429) {
+    await response.body?.cancel().catch(() => {});
+    const cooldownMs = parseRetryAfterMs(response.headers.get('retry-after'));
+    rateLimitedUntil = Date.now() + cooldownMs;
+    console.warn(
+      `[googleBooks] Rate limited (HTTP 429); backing off for ${Math.round(cooldownMs / 1000)}s`
+    );
+    throw new GoogleBooksRateLimitError(cooldownMs);
+  }
+
   if (!response.ok) {
+    await response.body?.cancel().catch(() => {});
     throw new Error(`Google Books HTTP ${response.status}`);
   }
 

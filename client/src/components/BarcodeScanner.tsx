@@ -206,10 +206,10 @@ export function BarcodeScanner({ onIsbnDetected }: BarcodeScannerProps) {
             <Barcode className="h-5 w-5" />
           </span>
           <div>
-            <h2 className="text-sm font-extrabold sm:text-base">Barcode &amp; ISBN Scanner</h2>
+            <h2 className="text-sm font-extrabold sm:text-base">Barcode &amp; ISBN</h2>
             <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
               {canUseLiveCamera
-                ? 'Scan with your camera, snap a barcode photo, or type an ISBN.'
+                ? 'Use your camera, snap a barcode photo, or type an ISBN.'
                 : 'Live camera requires HTTPS or localhost. Use ISBN typing or snap a barcode photo below.'}
             </p>
           </div>
@@ -312,7 +312,7 @@ export function BarcodeScanner({ onIsbnDetected }: BarcodeScannerProps) {
             type="file"
             accept="image/*"
             capture="environment"
-            aria-label="Scan barcode photo"
+            aria-label="Read barcode photo"
             onChange={(e) => void handlePhotoUpload(e)}
             className="sr-only"
           />
@@ -326,7 +326,7 @@ export function BarcodeScanner({ onIsbnDetected }: BarcodeScannerProps) {
             }}
           >
             <ImageUp className="h-4 w-4" />
-            {decodingPhoto ? 'Reading Photo...' : 'Scan Barcode Photo'}
+            {decodingPhoto ? 'Reading Photo...' : 'Read Barcode Photo'}
           </label>
         </div>
       </div>

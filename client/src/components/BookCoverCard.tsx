@@ -1,12 +1,15 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'motion/react';
+import { BookOpen } from 'lucide-react';
 import type { Book, ReadingStatus } from '@family-bookshelf/shared';
+import { toFastCoverUrl } from '../lib/covers';
 
 export interface BookCoverCardProps {
   book: Book;
   onSelect: (book: Book) => void;
   badge?: ReactNode;
   footerAction?: ReactNode;
+  priority?: boolean;
 }
 
 interface CoverPalette {
@@ -25,6 +28,16 @@ const FALLBACK_PALETTES: CoverPalette[] = [
   { bg: '#3f3f46', spine: '#18181b', border: '#fcd34d', text: '#fafafa' },
 ];
 
+function getBookMonogram(title: string): string {
+  const words = title
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) return 'B';
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0] ?? ''}${words[1][0] ?? ''}`.toUpperCase();
+}
+
 function getFallbackPalette(title: string): CoverPalette {
   let hash = 0;
   for (let i = 0; i < title.length; i += 1) {
@@ -34,13 +47,10 @@ function getFallbackPalette(title: string): CoverPalette {
 }
 
 export function resolveBookCoverUrl(book: Pick<Book, 'coverUrl' | 'localCoverFilename'>): string | null {
-  if (book.coverUrl && book.coverUrl.trim()) {
-    return book.coverUrl;
-  }
   if (book.localCoverFilename && book.localCoverFilename.trim()) {
     return `/api/covers/${encodeURIComponent(book.localCoverFilename)}`;
   }
-  return null;
+  return toFastCoverUrl(book.coverUrl);
 }
 
 function getStatusPill(status: ReadingStatus): { label: string; bg: string; color: string } | null {
@@ -74,19 +84,33 @@ function getLanguagePill(language: string | null): string | null {
  * Illustrated cover card standing on a shelf ledge with lift/tilt Motion animation,
  * graceful fallback cover art, status/series/language pills, and reusable slots for Wishlist.
  */
-export function BookCoverCard({ book, onSelect, badge, footerAction }: BookCoverCardProps) {
+export function BookCoverCard({ book, onSelect, badge, footerAction, priority = false }: BookCoverCardProps) {
   const coverSrc = resolveBookCoverUrl(book);
   const [imgFailed, setImgFailed] = useState(false);
+  const [imgLoaded, setImgLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     setImgFailed(false);
+    setImgLoaded(false);
+  }, [coverSrc]);
+
+  useEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete) {
+      if (el.naturalWidth > 1 && el.naturalHeight > 1) {
+        setImgLoaded(true);
+      } else if (el.naturalWidth === 1 || el.naturalHeight === 1) {
+        setImgFailed(true);
+      }
+    }
   }, [coverSrc]);
 
   const showImage = Boolean(coverSrc) && !imgFailed;
   const palette = getFallbackPalette(book.title);
   const statusPill = getStatusPill(book.readingStatus);
   const languagePill = getLanguagePill(book.language);
-  const authorsText = book.authors.length > 0 ? book.authors.join(', ') : 'Unknown Author';
+  const authorsText = book.authors.length > 0 ? book.authors.join(', ') : '';
 
   return (
     <motion.div
@@ -109,50 +133,61 @@ export function BookCoverCard({ book, onSelect, badge, footerAction }: BookCover
           style={{
             border: 'var(--border-width) solid var(--border-color)',
             boxShadow: 'var(--card-shadow)',
-            backgroundColor: 'var(--bg-surface-elevated)',
+            backgroundColor: palette.bg,
           }}
         >
-          {showImage ? (
+          {/* Stylized hardcover backdrop shown immediately while cover streams or on fallback */}
+          <div
+            aria-hidden="true"
+            className="relative flex h-full w-full flex-col justify-between p-3 pl-5"
+            style={{
+              backgroundColor: palette.bg,
+              color: palette.text,
+            }}
+          >
+            <div
+              className="absolute inset-y-0 left-0 w-2.5"
+              style={{ backgroundColor: palette.spine }}
+            />
+            <div
+              className="flex h-full flex-col items-center justify-center gap-2 rounded border p-2 text-center"
+              style={{ borderColor: `${palette.border}55` }}
+            >
+              <BookOpen className="h-6 w-6 opacity-80" style={{ color: palette.border }} />
+              <span
+                className="font-display text-sm font-extrabold tracking-widest opacity-85"
+                style={{ color: palette.border }}
+              >
+                {getBookMonogram(book.title)}
+              </span>
+            </div>
+          </div>
+
+          {showImage && (
             <>
               <img
+                ref={imgRef}
                 src={coverSrc!}
                 alt={`${book.title} cover`}
                 onError={() => setImgFailed(true)}
                 onLoad={(e) => {
                   if (e.currentTarget.naturalWidth <= 1 || e.currentTarget.naturalHeight <= 1) {
                     setImgFailed(true);
+                  } else {
+                    setImgLoaded(true);
                   }
                 }}
-                className="h-full w-full object-cover"
-                loading="lazy"
+                className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-200 ${
+                  imgLoaded ? 'opacity-100' : 'opacity-0'
+                }`}
+                loading={priority ? 'eager' : 'lazy'}
+                decoding="async"
+                fetchPriority={priority ? 'high' : undefined}
               />
-              <div className="book-spine-overlay pointer-events-none absolute inset-0" aria-hidden="true" />
+              {imgLoaded && (
+                <div className="book-spine-overlay pointer-events-none absolute inset-0" aria-hidden="true" />
+              )}
             </>
-          ) : (
-            <div
-              className="relative flex h-full w-full flex-col justify-between p-3 pl-5"
-              style={{
-                backgroundColor: palette.bg,
-                color: palette.text,
-              }}
-            >
-              <div
-                className="absolute inset-y-0 left-0 w-2.5"
-                style={{ backgroundColor: palette.spine }}
-                aria-hidden="true"
-              />
-              <div
-                className="flex h-full flex-col justify-between rounded border p-2"
-                style={{ borderColor: `${palette.border}55` }}
-              >
-                <span className="line-clamp-4 text-xs font-extrabold leading-snug sm:text-sm">
-                  {book.title}
-                </span>
-                <span className="line-clamp-2 text-[11px] font-medium opacity-85">
-                  {authorsText}
-                </span>
-              </div>
-            </div>
           )}
 
           {/* Top badges: custom badge and reading status */}
@@ -204,17 +239,15 @@ export function BookCoverCard({ book, onSelect, badge, footerAction }: BookCover
           )}
         </div>
 
-        {showImage && (
-          <div className="mt-2 px-0.5">
-            <p className="line-clamp-1 text-xs font-bold sm:text-sm">{book.title}</p>
-            <p
-              className="line-clamp-1 text-[11px]"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              {authorsText}
-            </p>
-          </div>
-        )}
+        <div className="mt-2 min-h-[2.35rem] px-0.5">
+          <p className="line-clamp-1 text-xs font-bold leading-snug sm:text-sm">{book.title}</p>
+          <p
+            className="line-clamp-1 min-h-[1rem] text-[11px] leading-snug"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            {authorsText || '\u00A0'}
+          </p>
+        </div>
       </button>
 
       {footerAction && <div className="mt-2">{footerAction}</div>}
