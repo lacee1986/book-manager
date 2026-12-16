@@ -107,6 +107,111 @@
   --badge-text: #164846;
 }
 
+[data-theme="ocean"] {
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --bg-canvas: #e6f4f7;
+  --bg-canvas-accent: radial-gradient(rgba(13, 124, 140, 0.09) 1.5px, transparent 1.5px);
+  --bg-canvas-size: 26px 26px;
+  --bg-surface: #f7fcfd;
+  --bg-surface-elevated: #edf7f9;
+  --text-primary: #0f293a;
+  --text-secondary: #3c6278;
+  --accent-primary: #e05a47;
+  --accent-secondary: #0d7c8c;
+  --accent-contrast: #ffffff;
+  --accent-secondary-contrast: #ffffff;
+  --border-color: #bddde6;
+  --border-width: 1px;
+  --card-radius: 0.875rem;
+  --card-shadow: 0 8px 20px rgba(15, 41, 58, 0.08);
+  --shelf-plank-top: #9d7a5b;
+  --shelf-plank-front: linear-gradient(180deg, #7a5c43 0%, #573e2b 100%);
+  --shelf-plank-edge: #b39070;
+  --shelf-plank-shadow: 0 9px 16px rgba(34, 48, 56, 0.22);
+  --badge-bg: #fce7e3;
+  --badge-text: #9c2f20;
+}
+
+[data-theme="castle"] {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --bg-canvas: #18131a;
+  --bg-canvas-accent: radial-gradient(1.5px 1.5px at 30px 44px, rgba(232, 159, 44, 0.28), transparent),
+    radial-gradient(1px 1px at 110px 90px, rgba(247, 239, 226, 0.22), transparent);
+  --bg-canvas-size: 160px 120px;
+  --bg-surface: #241d27;
+  --bg-surface-elevated: #312736;
+  --text-primary: #f7efe2;
+  --text-secondary: #bfb0c7;
+  --accent-primary: #e89f2c;
+  --accent-secondary: #d9485b;
+  --accent-contrast: #1a1206;
+  --accent-secondary-contrast: #ffffff;
+  --border-color: rgba(232, 159, 44, 0.26);
+  --border-width: 1px;
+  --card-radius: 0.75rem;
+  --card-shadow: 0 10px 24px rgba(8, 5, 10, 0.48);
+  --shelf-plank-top: #854836;
+  --shelf-plank-front: linear-gradient(180deg, #5e3023 0%, #3a1b13 100%);
+  --shelf-plank-edge: #a15d47;
+  --shelf-plank-shadow: 0 10px 18px rgba(6, 3, 8, 0.55);
+  --badge-bg: rgba(232, 159, 44, 0.18);
+  --badge-text: #fbd083;
+}
+
+[data-theme="sunset"] {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --bg-canvas: #fbf0e6;
+  --bg-canvas-accent: none;
+  --bg-canvas-size: auto;
+  --bg-surface: #fffaf5;
+  --bg-surface-elevated: #f6e7da;
+  --text-primary: #2b1c15;
+  --text-secondary: #6f5243;
+  --accent-primary: #d95d2b;
+  --accent-secondary: #8f3b69;
+  --accent-contrast: #ffffff;
+  --accent-secondary-contrast: #ffffff;
+  --border-color: #e4cbb6;
+  --border-width: 1px;
+  --card-radius: 0.75rem;
+  --card-shadow: 0 7px 18px rgba(82, 43, 21, 0.08);
+  --shelf-plank-top: #d48a52;
+  --shelf-plank-front: linear-gradient(180deg, #b86b35 0%, #8a4a20 100%);
+  --shelf-plank-edge: #e0a06c;
+  --shelf-plank-shadow: 0 9px 16px rgba(74, 38, 16, 0.24);
+  --badge-bg: #fde7dc;
+  --badge-text: #9f3a14;
+}
+
+[data-theme="arcade"] {
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --bg-canvas: #11161d;
+  --bg-canvas-accent: radial-gradient(rgba(34, 211, 122, 0.12) 1px, transparent 1px);
+  --bg-canvas-size: 18px 18px;
+  --bg-surface: #1a222d;
+  --bg-surface-elevated: #232e3d;
+  --text-primary: #eff7f6;
+  --text-secondary: #94a8b8;
+  --accent-primary: #22d37a;
+  --accent-secondary: #38bdf8;
+  --accent-contrast: #061a10;
+  --accent-secondary-contrast: #061724;
+  --border-color: rgba(56, 189, 248, 0.35);
+  --border-width: 2px;
+  --card-radius: 0.5rem;
+  --card-shadow: 0 8px 22px rgba(4, 10, 18, 0.5);
+  --shelf-plank-top: #3d526e;
+  --shelf-plank-front: linear-gradient(180deg, #2c3b4f 0%, #1b2533 100%);
+  --shelf-plank-edge: #22d37a;
+  --shelf-plank-shadow: 0 10px 18px rgba(3, 8, 15, 0.58);
+  --badge-bg: rgba(34, 211, 122, 0.16);
+  --badge-text: #6ee7b7;
+}
+
 body {
   margin: 0;
   font-family: var(--font-body);

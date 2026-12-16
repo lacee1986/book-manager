@@ -1,7 +1,12 @@
 import crypto from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Context, Hono } from 'hono';
-import type { Profile, ProfileRole, ThemeId } from '@family-bookshelf/shared';
+import {
+  THEME_IDS,
+  type Profile,
+  type ProfileRole,
+  type ThemeId,
+} from '@family-bookshelf/shared';
 import {
   getStoredPinHash,
   hashPin,
@@ -22,7 +27,7 @@ interface ProfileRow {
 }
 
 const VALID_ROLES = new Set<ProfileRole>(['parent', 'kid']);
-const VALID_THEMES = new Set<ThemeId>(['space', 'forest', 'comic', 'cozy']);
+const VALID_THEMES = new Set<ThemeId>(THEME_IDS);
 
 function mapProfileRow(row: ProfileRow): Profile {
   let readingLanguages: string[] = ['en'];

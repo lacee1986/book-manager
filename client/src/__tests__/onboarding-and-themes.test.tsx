@@ -173,6 +173,10 @@ describe('Onboarding, Profile Picker, and 4 Themes', () => {
       { id: 'forest', label: /adventure forest/i },
       { id: 'comic', label: /comic pop/i },
       { id: 'cozy', label: /cozy library/i },
+      { id: 'ocean', label: /deep ocean/i },
+      { id: 'castle', label: /dragon's keep/i },
+      { id: 'sunset', label: /sunset reading/i },
+      { id: 'arcade', label: /pixel arcade/i },
       { id: 'space', label: /space explorer/i },
     ];
 

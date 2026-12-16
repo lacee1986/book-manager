@@ -1,4 +1,15 @@
-export type ThemeId = 'space' | 'forest' | 'comic' | 'cozy';
+export const THEME_IDS = [
+  'space',
+  'forest',
+  'comic',
+  'cozy',
+  'ocean',
+  'castle',
+  'sunset',
+  'arcade',
+] as const;
+
+export type ThemeId = (typeof THEME_IDS)[number];
 
 export type ProfileRole = 'parent' | 'kid';
 

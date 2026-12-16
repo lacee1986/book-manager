@@ -208,7 +208,7 @@ export function AppShell({
                 <div
                   role="menu"
                   aria-label="Select shelf theme"
-                  className="theme-surface absolute right-0 mt-2 w-56 p-1.5"
+                  className="theme-surface absolute right-0 mt-2 max-h-[70vh] w-64 overflow-y-auto p-1.5"
                 >
                   {THEME_LIST.map((theme) => {
                     const selected = activeProfile.themeId === theme.id;
@@ -239,13 +239,19 @@ export function AppShell({
                         }}
                       >
                         <span
-                          className="h-4 w-4 shrink-0 rounded-full border"
-                          style={{
-                            backgroundColor: theme.previewColors.accent,
-                            borderColor: theme.previewColors.bg,
-                          }}
-                        />
-                        <span>{theme.name}</span>
+                          className="flex h-4 w-7 shrink-0 overflow-hidden rounded-full border"
+                          style={{ borderColor: 'var(--border-color)' }}
+                        >
+                          <span
+                            className="h-full w-1/2"
+                            style={{ backgroundColor: theme.previewColors.bg }}
+                          />
+                          <span
+                            className="h-full w-1/2"
+                            style={{ backgroundColor: theme.previewColors.accent }}
+                          />
+                        </span>
+                        <span className="truncate">{theme.name}</span>
                       </button>
                     );
                   })}

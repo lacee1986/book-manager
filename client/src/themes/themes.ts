@@ -62,6 +62,54 @@ export const THEMES: Record<ThemeId, ThemeMeta> = {
       text: '#1e242b',
     },
   },
+  ocean: {
+    id: 'ocean',
+    name: 'Deep Ocean',
+    tagline: 'Seafoam mist, coral reef & coastal driftwood shelves',
+    previewColors: {
+      bg: '#e6f4f7',
+      surface: '#f7fcfd',
+      shelf: '#7a5c43',
+      accent: '#e05a47',
+      text: '#0f293a',
+    },
+  },
+  castle: {
+    id: 'castle',
+    name: "Dragon's Keep",
+    tagline: 'Torchlit obsidian, storybook gold & carved mahogany shelves',
+    previewColors: {
+      bg: '#18131a',
+      surface: '#241d27',
+      shelf: '#5e3023',
+      accent: '#e89f2c',
+      text: '#f7efe2',
+    },
+  },
+  sunset: {
+    id: 'sunset',
+    name: 'Sunset Reading',
+    tagline: 'Warm apricot linen, terracotta ink & honey cedar shelves',
+    previewColors: {
+      bg: '#fbf0e6',
+      surface: '#fffaf5',
+      shelf: '#b86b35',
+      accent: '#d95d2b',
+      text: '#2b1c15',
+    },
+  },
+  arcade: {
+    id: 'arcade',
+    name: 'Pixel Arcade',
+    tagline: 'CRT charcoal grid, electric lime & steel cabinet shelves',
+    previewColors: {
+      bg: '#11161d',
+      surface: '#1a222d',
+      shelf: '#2c3b4f',
+      accent: '#22d37a',
+      text: '#eff7f6',
+    },
+  },
 };
 
 export const THEME_LIST: ThemeMeta[] = [
@@ -69,4 +117,8 @@ export const THEME_LIST: ThemeMeta[] = [
   THEMES.forest,
   THEMES.comic,
   THEMES.cozy,
+  THEMES.ocean,
+  THEMES.castle,
+  THEMES.sunset,
+  THEMES.arcade,
 ];

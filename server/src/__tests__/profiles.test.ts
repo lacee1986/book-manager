@@ -264,6 +264,15 @@ describe('Health, Profiles & Household PIN API', () => {
     expect(persistedKid.themeId).toBe('comic');
     expect(parent.themeId).toBe('space');
 
+    // Supports new themes as well as classic themes without X-Parent-Pin
+    const oceanThemeRes = await app.request(`/api/profiles/${kid.id}/theme`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ themeId: 'ocean' }),
+    });
+    expect(oceanThemeRes.status).toBe(200);
+    expect((await oceanThemeRes.json()).profile.themeId).toBe('ocean');
+
     // Invalid theme returns 400
     const badThemeRes = await app.request(`/api/profiles/${kid.id}/theme`, {
       method: 'PATCH',
