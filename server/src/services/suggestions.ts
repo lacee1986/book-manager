@@ -1,12 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite';
 import {
   type BookCandidate,
+  type ProfileRole,
   type SuggestionItem,
   normalizeAuthorKey,
   normalizeIsbn,
   normalizeText,
 } from '@family-bookshelf/shared';
 import { canonicalAuthorKey } from './authorMatch.js';
+import { fetchGoogleBooksBySubject } from './providers/googleBooks.js';
 import { fetchSubjectBooks, normalizeWorkKey } from './providers/openLibrary.js';
 import {
   type ProfileBookRecord,
@@ -27,15 +29,47 @@ const MAX_RAIL_ITEMS = 12;
 
 const IGNORED_SUBJECTS = new Set([
   'accessible book',
-  'protected daisy',
+  'animals',
+  'books',
+  'bestsellers',
+  'cats',
+  "children's fiction",
+  "children's literature",
+  'dogs',
+  'english',
+  'fiction',
+  'general',
+  'hungarian',
   'in library',
   'internet archive wishlist',
+  'juvenile fiction',
+  'juvenile literature',
+  'juvenile nonfiction',
   'large type books',
   'lending library',
+  'literature',
+  'new york times bestseller',
+  'novels',
+  'open library staff picks',
   'overdrive',
+  'pets',
+  'police',
+  'protected daisy',
+  'stories',
+  'translations',
 ]);
 
-interface ProfileLanguageRow {
+const NOISY_SUBJECT_PREFIX = /^(nyt:|reading level|award|series:|open library|large type)/i;
+const GENRE_BOOST_PATTERN =
+  /graphic novel|comic|humor|humour|fantasy|adventure|magic|mystery|superhero|sci-fi|science fiction|mythology|dragon|school|robot|space|time travel/i;
+const KIDS_SIGNAL_PATTERN =
+  /juvenile|children|kids|middle grade|graphic novel|comic|young reader|picture book/i;
+const KIDS_CANDIDATE_SUBJECT_PATTERN =
+  /juvenile|children|kids|middle grade|graphic novel|comic|young|humor|humour|adventure|fantasy|magic|mystery|superhero|school/i;
+const KIDS_TITLE_CUE_PATTERN = /dog\s*man|captain underpants|wimpy kid|cat kid|percy jackson/i;
+
+interface ProfileRow {
+  role: ProfileRole;
   reading_languages: string;
 }
 
@@ -89,6 +123,7 @@ function buildNextInSeries(
     authors: string[];
     language: string | null;
     subjects: string[];
+    coverUrl: string | null;
   }
 
   const groups = new Map<string, SeriesGroup>();
@@ -112,6 +147,7 @@ function buildNextInSeries(
         authors: book.authors,
         language: book.language,
         subjects: book.subjects,
+        coverUrl: book.coverUrl,
       };
       groups.set(seriesKey, group);
     }
@@ -128,6 +164,9 @@ function buildNextInSeries(
     }
     if (!group.language && book.language) {
       group.language = book.language;
+    }
+    if (!group.coverUrl && book.coverUrl) {
+      group.coverUrl = book.coverUrl;
     }
   }
 
@@ -168,7 +207,7 @@ function buildNextInSeries(
         language: group.language,
         seriesName: group.seriesName,
         seriesNumber: num,
-        coverUrl: null,
+        coverUrl: group.coverUrl,
         publishedYear: null,
         subjects: group.subjects,
       });
@@ -189,6 +228,13 @@ function bookAffinityScore(book: ProfileBookRecord): number {
     score += 1;
   }
   return score;
+}
+
+function hasKidsBookSignals(book: ProfileBookRecord): boolean {
+  if (KIDS_TITLE_CUE_PATTERN.test(book.title)) {
+    return true;
+  }
+  return book.subjects.some((subject) => KIDS_SIGNAL_PATTERN.test(subject));
 }
 
 function selectSeedAuthors(
@@ -229,8 +275,18 @@ function selectSeedAuthors(
     .slice(0, MAX_AUTHOR_SEEDS);
 }
 
+function isUsableSeedSubject(subject: string): boolean {
+  const trimmed = subject.trim();
+  if (trimmed.length < 3) return false;
+  const lower = trimmed.toLowerCase();
+  if (IGNORED_SUBJECTS.has(lower)) return false;
+  if (NOISY_SUBJECT_PREFIX.test(trimmed)) return false;
+  return true;
+}
+
 function selectSeedSubjects(
-  ownedBooks: ProfileBookRecord[]
+  ownedBooks: ProfileBookRecord[],
+  isKidContext: boolean
 ): Array<{ subjectKey: string; subject: string; seedTitle: string }> {
   const ranked = new Map<
     string,
@@ -238,50 +294,126 @@ function selectSeedSubjects(
   >();
 
   for (const book of ownedBooks) {
-    const score = bookAffinityScore(book);
+    const baseScore = bookAffinityScore(book);
     for (const rawSubject of book.subjects) {
       const subject = rawSubject.trim();
-      const subjectKey = subject.toLowerCase();
-      if (!subjectKey || IGNORED_SUBJECTS.has(subjectKey)) {
+      if (!isUsableSeedSubject(subject)) {
         continue;
       }
+      const subjectKey = subject.toLowerCase();
+      const genreBonus = GENRE_BOOST_PATTERN.test(subject) ? 4 : 0;
+      const delta = baseScore + genreBonus;
+
       const existing = ranked.get(subjectKey);
       if (!existing) {
-        ranked.set(subjectKey, { subjectKey, subject, seedTitle: book.title, score });
+        ranked.set(subjectKey, { subjectKey, subject, seedTitle: book.title, score: delta });
       } else {
-        existing.score += score;
+        existing.score += delta;
       }
     }
   }
 
-  return Array.from(ranked.values())
+  const picked = Array.from(ranked.values())
     .sort((a, b) => b.score - a.score)
     .slice(0, MAX_SUBJECT_SEEDS);
+
+  if (picked.length === 0 && isKidContext && ownedBooks.length > 0) {
+    const hasComicBook = ownedBooks.some(
+      (b) =>
+        /dog\s*man|captain underpants|wimpy kid|comic|graphic/i.test(b.title) ||
+        b.subjects.some((s) => /comic|graphic/i.test(s))
+    );
+    const fallbackSubject = hasComicBook ? "children's graphic novels" : "children's adventure";
+    return [
+      {
+        subjectKey: fallbackSubject,
+        subject: fallbackSubject,
+        seedTitle: ownedBooks[0].title,
+      },
+    ];
+  }
+
+  return picked;
 }
 
 async function fetchSubjectBooksWithCache(
   db: DatabaseSync,
   subject: string,
-  opts?: { fetchFn?: typeof fetch }
+  readingLanguages: string[],
+  isKidContext: boolean,
+  opts?: { apiKey?: string; fetchFn?: typeof fetch }
 ): Promise<BookCandidate[]> {
-  const cacheKey = `subject:${subject.trim().toLowerCase()}`;
-  const cached = readApiCache<BookCandidate[]>(db, cacheKey);
-  if (Array.isArray(cached)) {
-    return cached;
-  }
+  const langKey = [...readingLanguages].sort().join(',');
+  const audKey = isKidContext ? 'kid' : 'all';
+  const olCacheKey = `subject_v2_ol:${subject.trim().toLowerCase()}:${langKey}:${audKey}`;
+  const gbCacheKey = `subject_v2_gb:${subject.trim().toLowerCase()}:${langKey}:${audKey}`;
 
-  try {
-    const works = await fetchSubjectBooks(subject, { fetchFn: opts?.fetchFn });
-    writeApiCache(db, cacheKey, works);
-    return works;
-  } catch {
-    return [];
+  const fetchOl = async (): Promise<BookCandidate[]> => {
+    const cached = readApiCache<BookCandidate[]>(db, olCacheKey);
+    if (Array.isArray(cached)) {
+      return cached;
+    }
+    try {
+      const works = await fetchSubjectBooks(subject, {
+        languages: readingLanguages,
+        kidFriendly: isKidContext,
+        fetchFn: opts?.fetchFn,
+      });
+      writeApiCache(db, olCacheKey, works);
+      return works;
+    } catch {
+      return [];
+    }
+  };
+
+  const fetchGb = async (): Promise<BookCandidate[]> => {
+    const cached = readApiCache<BookCandidate[]>(db, gbCacheKey);
+    if (Array.isArray(cached)) {
+      return cached;
+    }
+    try {
+      const perLang = await Promise.all(
+        readingLanguages.map((lang) =>
+          fetchGoogleBooksBySubject(subject, {
+            langRestrict: lang,
+            kidFriendly: isKidContext,
+            apiKey: opts?.apiKey,
+            fetchFn: opts?.fetchFn,
+          })
+        )
+      );
+      const works = perLang.flat();
+      writeApiCache(db, gbCacheKey, works);
+      return works;
+    } catch {
+      return [];
+    }
+  };
+
+  const [olWorks, gbWorks] = await Promise.all([fetchOl(), fetchGb()]);
+  // Prefer Google Books edition-accurate language/covers alongside Open Library search results
+  return [...gbWorks, ...olWorks];
+}
+
+function isAppropriateForContext(candidate: BookCandidate, isKidContext: boolean): boolean {
+  if (!isKidContext) {
+    return true;
   }
+  if (candidate.publishedYear !== null && candidate.publishedYear < 1985) {
+    return false;
+  }
+  if (candidate.subjects.length > 0) {
+    const hasKidSignal = candidate.subjects.some((s) => KIDS_CANDIDATE_SUBJECT_PATTERN.test(s));
+    if (!hasKidSignal) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /**
  * Generates metadata-based book suggestions (nextInSeries, moreByAuthors, becauseYouRead)
- * filtered by the profile's reading languages and excluding owned, wishlisted, and dismissed items.
+ * filtered strictly by cover presence, profile reading languages, and kid-safe context.
  */
 export async function getSuggestionsForProfile(
   db: DatabaseSync,
@@ -293,8 +425,8 @@ export async function getSuggestionsForProfile(
   becauseYouRead: SuggestionItem[];
 }> {
   const profileRow = db
-    .prepare('SELECT reading_languages FROM profiles WHERE id = ?')
-    .get(profileId) as ProfileLanguageRow | undefined;
+    .prepare('SELECT role, reading_languages FROM profiles WHERE id = ?')
+    .get(profileId) as ProfileRow | undefined;
 
   if (!profileRow) {
     return { nextInSeries: [], moreByAuthors: [], becauseYouRead: [] };
@@ -303,6 +435,7 @@ export async function getSuggestionsForProfile(
   const readingLanguages = parseProfileLanguages(profileRow.reading_languages);
   const allBooks = loadProfileBookRecords(db, profileId);
   const ownedBooks = allBooks.filter((book) => book.placement === 'owned');
+  const isKidContext = profileRow.role === 'kid' || ownedBooks.some(hasKidsBookSignals);
 
   const dismissedRows = db
     .prepare('SELECT suggestion_key FROM dismissed_suggestions WHERE profile_id = ?')
@@ -324,10 +457,13 @@ export async function getSuggestionsForProfile(
     });
 
     for (const candidate of works) {
-      if (candidate.authors.length > 0 && !authorsCompatible([seed.authorName], candidate.authors)) {
+      if (!candidate.coverUrl) {
         continue;
       }
-      if (!isLanguageAllowed(candidate.language, readingLanguages)) {
+      if (!candidate.language || !isLanguageAllowed(candidate.language, readingLanguages)) {
+        continue;
+      }
+      if (candidate.authors.length > 0 && !authorsCompatible([seed.authorName], candidate.authors)) {
         continue;
       }
       if (isCandidateInProfileBooks(candidate, allBooks)) {
@@ -364,15 +500,25 @@ export async function getSuggestionsForProfile(
   }
 
   const becauseYouRead: SuggestionItem[] = [];
-  const seedSubjects = selectSeedSubjects(ownedBooks);
+  const seedSubjects = selectSeedSubjects(ownedBooks, isKidContext);
 
   for (const seed of seedSubjects) {
-    const works = await fetchSubjectBooksWithCache(db, seed.subject, {
-      fetchFn: opts?.fetchFn,
-    });
+    const works = await fetchSubjectBooksWithCache(
+      db,
+      seed.subject,
+      readingLanguages,
+      isKidContext,
+      opts
+    );
 
     for (const candidate of works) {
-      if (!isLanguageAllowed(candidate.language, readingLanguages)) {
+      if (!candidate.coverUrl) {
+        continue;
+      }
+      if (!candidate.language || !isLanguageAllowed(candidate.language, readingLanguages)) {
+        continue;
+      }
+      if (!isAppropriateForContext(candidate, isKidContext)) {
         continue;
       }
       if (isCandidateInProfileBooks(candidate, allBooks)) {

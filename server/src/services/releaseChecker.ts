@@ -54,6 +54,7 @@ export interface ProfileBookRecord {
   subjects: string[];
   rating: number | null;
   readingStatus: string;
+  coverUrl: string | null;
 }
 
 interface NotificationIdentityRow {
@@ -227,7 +228,7 @@ export async function fetchAuthorWorksWithCache(
     return { works: [], warnings: [] };
   }
 
-  const cacheKey = `author_releases:${authorKey}`;
+  const cacheKey = `author_releases_v2:${authorKey}`;
   const cached = readApiCache<RecentWorkCandidate[]>(db, cacheKey);
   if (Array.isArray(cached)) {
     return { works: cached, warnings: [] };
@@ -276,7 +277,7 @@ export function loadProfileBookRecords(db: DatabaseSync, profileId: string): Pro
     .prepare(
       `SELECT id, placement, reading_status, title, normalized_title, authors_json,
               primary_author_key, isbn13, work_key, language, series_name, series_number,
-              subjects_json, rating
+              cover_url, local_cover_filename, subjects_json, rating
        FROM books
        WHERE profile_id = ?`
     )
@@ -293,6 +294,8 @@ export function loadProfileBookRecords(db: DatabaseSync, profileId: string): Pro
     language: string | null;
     series_name: string | null;
     series_number: number | null;
+    cover_url: string | null;
+    local_cover_filename: string | null;
     subjects_json: string;
     rating: number | null;
   }>;
@@ -305,6 +308,9 @@ export function loadProfileBookRecords(db: DatabaseSync, profileId: string): Pro
         : row.primary_author_key
           ? [normalizeAuthorKey(row.primary_author_key)]
           : [];
+    const coverUrl = row.local_cover_filename
+      ? `/api/covers/${encodeURIComponent(row.local_cover_filename)}`
+      : row.cover_url;
     return {
       id: row.id,
       placement: row.placement,
@@ -320,6 +326,7 @@ export function loadProfileBookRecords(db: DatabaseSync, profileId: string): Pro
       seriesNumber: row.series_number,
       subjects: parseStringArrayJson(row.subjects_json),
       rating: row.rating,
+      coverUrl,
     };
   });
 }

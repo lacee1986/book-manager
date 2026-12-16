@@ -50,6 +50,7 @@ export function AppShell({
   const [themeError, setThemeError] = useState<string | null>(null);
   const mountedRef = useRef(true);
   const activeProfileIdRef = useRef<string | null>(null);
+  const themeMenuRef = useRef<HTMLDivElement | null>(null);
   activeProfileIdRef.current = activeProfile?.id ?? null;
 
   useEffect(() => {
@@ -64,6 +65,24 @@ export function AppShell({
     setThemeMenuOpen(false);
   }, [activeProfile?.id]);
 
+  useEffect(() => {
+    if (!themeMenuOpen) return;
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setThemeMenuOpen(false);
+    };
+    const handlePointerDown = (event: MouseEvent) => {
+      if (themeMenuRef.current && !themeMenuRef.current.contains(event.target as Node)) {
+        setThemeMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    window.addEventListener('mousedown', handlePointerDown);
+    return () => {
+      window.removeEventListener('keydown', handleKey);
+      window.removeEventListener('mousedown', handlePointerDown);
+    };
+  }, [themeMenuOpen]);
+
   if (!activeProfile) {
     return null;
   }
@@ -74,18 +93,17 @@ export function AppShell({
     <div className="theme-canvas flex min-h-screen flex-col lg:flex-row">
       <nav
         aria-label="Primary navigation"
-        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around px-2 py-2 backdrop-blur-md lg:static lg:inset-auto lg:w-64 lg:shrink-0 lg:flex-col lg:items-stretch lg:justify-between lg:p-4"
+        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t px-2 py-2 lg:static lg:inset-auto lg:w-64 lg:shrink-0 lg:flex-col lg:items-stretch lg:justify-between lg:border-r lg:border-t-0 lg:p-4"
         style={{
           backgroundColor: 'var(--bg-surface)',
-          borderTop: 'var(--border-width) solid var(--border-color)',
-          borderRight: 'var(--border-width) solid var(--border-color)',
+          borderColor: 'var(--border-color)',
         }}
       >
-        <div className="flex w-full items-center justify-around gap-1 lg:flex-col lg:items-stretch lg:gap-2">
-          <div className="mb-4 hidden items-center gap-3 px-2 pt-1 lg:flex">
+        <div className="flex w-full items-center justify-around gap-1 lg:flex-col lg:items-stretch lg:gap-1.5">
+          <div className="mb-5 hidden items-center gap-3 px-2 pt-1 lg:flex">
             <BookOpen className="h-6 w-6 shrink-0" style={{ color: 'var(--accent-primary)' }} />
             <div className="min-w-0">
-              <p className="truncate text-sm font-extrabold tracking-tight">Family Bookshelf</p>
+              <p className="font-display truncate text-base font-bold tracking-tight">Family Bookshelf</p>
               <p className="truncate text-xs" style={{ color: 'var(--text-secondary)' }}>
                 {ownedCount} {ownedCount === 1 ? 'book' : 'books'} on shelf
               </p>
@@ -101,13 +119,17 @@ export function AppShell({
                 type="button"
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => onTabChange(item.id)}
-                className="flex flex-1 flex-col items-center justify-center gap-1 rounded-xl px-3 py-2 text-xs font-bold transition lg:flex-none lg:flex-row lg:justify-start lg:gap-3 lg:px-3.5 lg:py-2.5 lg:text-sm"
+                className="flex flex-1 flex-col items-center justify-center gap-1 rounded-lg px-3 py-2 text-xs font-semibold transition lg:flex-none lg:flex-row lg:justify-start lg:gap-3 lg:px-3.5 lg:py-2.5 lg:text-sm"
                 style={{
-                  backgroundColor: isActive ? 'var(--accent-primary)' : 'transparent',
-                  color: isActive ? 'var(--accent-contrast)' : 'var(--text-primary)',
+                  backgroundColor: isActive ? 'var(--bg-surface-elevated)' : 'transparent',
+                  color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
+                  borderLeft: isActive ? '4px solid var(--accent-primary)' : '4px solid transparent',
                 }}
               >
-                <Icon className="h-4 w-4 shrink-0" />
+                <Icon
+                  className="h-4 w-4 shrink-0"
+                  style={{ color: isActive ? 'var(--accent-primary)' : 'currentColor' }}
+                />
                 <span>{item.label}</span>
               </button>
             );
@@ -155,26 +177,16 @@ export function AppShell({
                 {activeProfile.name}
               </span>
               <span
-                className="rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize"
-                style={{ backgroundColor: 'var(--badge-bg)', color: 'var(--badge-text)' }}
+                className="text-xs font-medium capitalize"
+                style={{ color: 'var(--text-secondary)' }}
               >
                 {activeProfile.role}
               </span>
             </button>
-
-            <span
-              className="hidden rounded-full px-3 py-1 text-xs font-semibold sm:inline-flex"
-              style={{
-                backgroundColor: 'var(--bg-surface-elevated)',
-                color: 'var(--text-secondary)',
-              }}
-            >
-              {ownedCount} owned
-            </span>
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="relative">
+            <div className="relative" ref={themeMenuRef}>
               <button
                 type="button"
                 aria-label={`Theme: ${currentTheme.name}`}

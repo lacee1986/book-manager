@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { motion } from 'motion/react';
-import { BookHeart, Lock, ShieldCheck, Sparkles, UserPlus } from 'lucide-react';
+import { Lock, ShieldCheck, UserPlus } from 'lucide-react';
 import type { Profile, ProfileRole, ThemeId } from '@family-bookshelf/shared';
 import { useProfile } from '../context/ProfileContext';
 import { api } from '../lib/api';
@@ -148,10 +148,7 @@ function ProfileFields({
                   >
                     {theme.name}
                   </span>
-                  <span
-                    className="block truncate text-xs"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
+                  <span className="block text-xs leading-snug" style={{ color: 'var(--text-secondary)' }}>
                     {theme.tagline}
                   </span>
                 </span>
@@ -235,19 +232,12 @@ export function OnboardingAndPicker() {
     return (
       <div className="theme-canvas min-h-screen px-4 py-10 sm:px-8">
         <div className="mx-auto max-w-4xl">
-          <div className="mb-10 text-center">
-            <div
-              className="mx-auto mb-4 inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold uppercase tracking-wider"
-              style={{ backgroundColor: 'var(--badge-bg)', color: 'var(--badge-text)' }}
-            >
-              <BookHeart className="h-4 w-4" />
-              Family Bookshelf
-            </div>
-            <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+          <div className="mb-8">
+            <h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">
               Who&apos;s reading today?
             </h1>
-            <p className="mt-2 text-sm sm:text-base" style={{ color: 'var(--text-secondary)' }}>
-              Pick your profile to step onto your illustrated bookshelf.
+            <p className="mt-1.5 text-sm sm:text-base" style={{ color: 'var(--text-secondary)' }}>
+              Pick a profile to open your bookshelf.
             </p>
           </div>
 
@@ -400,27 +390,19 @@ export function OnboardingAndPicker() {
         transition={{ duration: 0.25 }}
         className="mx-auto max-w-3xl"
       >
-        <div className="mb-6 text-center">
-          <div
-            className="mx-auto mb-3 inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold uppercase tracking-wider"
-            style={{ backgroundColor: 'var(--badge-bg)', color: 'var(--badge-text)' }}
-          >
-            <Sparkles className="h-4 w-4" />
-            First-Run Setup
-          </div>
-          <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+        <div className="mb-6">
+          <h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">
             Welcome to Family Bookshelf
           </h1>
           <p className="mt-2 text-sm sm:text-base" style={{ color: 'var(--text-secondary)' }}>
-            Create your first parent profile, optionally add a reader, and pick your favorite shelf
-            world.
+            Set up your first parent shelf, optionally add a reader, and choose a look for each person.
           </p>
         </div>
 
         <form onSubmit={handleOnboardingSubmit} className="theme-surface space-y-6 p-6 sm:p-8">
           <section className="space-y-4">
-            <h2 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
-              1. Parent Profile
+            <h2 className="font-display text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
+              Parent profile
             </h2>
             <ProfileFields
               idPrefix="parent"

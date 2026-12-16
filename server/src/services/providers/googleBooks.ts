@@ -198,10 +198,47 @@ export async function fetchAuthorRecentWorks(
     return [];
   }
 
+  const sanitized = trimmed.replace(/"/g, '');
   const params = new URLSearchParams({
-    q: `inauthor:"${trimmed}"`,
+    q: `inauthor:"${sanitized}"`,
     orderBy: 'newest',
     maxResults: '20',
   });
   return fetchGoogleVolumes(params, apiKey, opts);
+}
+
+/**
+ * Fetches books matching a subject from Google Books, optionally restricted by language
+ * and kid-friendly audience terms.
+ */
+export async function fetchGoogleBooksBySubject(
+  subject: string,
+  opts?: {
+    langRestrict?: string;
+    kidFriendly?: boolean;
+    apiKey?: string;
+    fetchFn?: typeof fetch;
+    timeoutMs?: number;
+  }
+): Promise<BookCandidate[]> {
+  const trimmed = subject.trim().replace(/"/g, '');
+  if (!trimmed) {
+    return [];
+  }
+
+  const alreadyJuvenile = /juvenile|children|kids|middle grade|young reader/i.test(trimmed);
+  const query =
+    opts?.kidFriendly && !alreadyJuvenile
+      ? `subject:"${trimmed}" juvenile`
+      : `subject:"${trimmed}"`;
+
+  const params = new URLSearchParams({
+    q: query,
+    printType: 'books',
+    maxResults: '20',
+  });
+  if (opts?.langRestrict) {
+    params.set('langRestrict', opts.langRestrict);
+  }
+  return fetchGoogleVolumes(params, opts?.apiKey, opts);
 }

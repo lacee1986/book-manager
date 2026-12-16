@@ -446,7 +446,7 @@ export function IllustratedShelf({ onOpenAdd, onBooksCountChange }: IllustratedS
                 backgroundColor: groupBySeries
                   ? 'var(--accent-secondary)'
                   : 'var(--bg-surface-elevated)',
-                color: groupBySeries ? '#ffffff' : 'var(--text-primary)',
+                color: groupBySeries ? 'var(--accent-secondary-contrast)' : 'var(--text-primary)',
                 border: '1px solid var(--border-color)',
               }}
             >

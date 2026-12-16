@@ -146,10 +146,10 @@ function extractCoverUrl(
   coverEditionKey: unknown
 ): string | null {
   if (typeof coverId === 'number' && Number.isInteger(coverId) && coverId > 0) {
-    return `https://covers.openlibrary.org/b/id/${coverId}-L.jpg`;
+    return `https://covers.openlibrary.org/b/id/${coverId}-L.jpg?default=false`;
   }
   if (typeof coverEditionKey === 'string' && coverEditionKey.trim()) {
-    return `https://covers.openlibrary.org/b/olid/${coverEditionKey.trim()}-L.jpg`;
+    return `https://covers.openlibrary.org/b/olid/${coverEditionKey.trim()}-L.jpg?default=false`;
   }
   return null;
 }
@@ -409,20 +409,100 @@ export async function fetchAuthorRecentWorks(
   return mapSearchDocs(data.docs);
 }
 
+const ISO1_TO_OPEN_LIBRARY_LANG: Record<string, string> = {
+  en: 'eng',
+  hu: 'hun',
+  de: 'ger',
+  fr: 'fre',
+  es: 'spa',
+  it: 'ita',
+  ro: 'rum',
+  sk: 'slo',
+  pl: 'pol',
+  ja: 'jpn',
+};
+
+function toOpenLibraryLangCode(code: string): string | null {
+  const norm = normalizeLanguageCode(code);
+  if (!norm) return null;
+  return ISO1_TO_OPEN_LIBRARY_LANG[norm] ?? null;
+}
+
 /**
- * Fetches representative works for a subject from the Open Library Subjects API.
+ * Fetches representative works for a subject from Open Library.
+ * When `languages` is supplied, queries `/search.json` with explicit language and optional
+ * kid-friendly subject filters so editions have cover and language metadata.
  */
 export async function fetchSubjectBooks(
   subject: string,
-  opts?: { fetchFn?: typeof fetch; timeoutMs?: number; limit?: number }
+  opts?: {
+    languages?: string[];
+    kidFriendly?: boolean;
+    fetchFn?: typeof fetch;
+    timeoutMs?: number;
+    limit?: number;
+  }
 ): Promise<BookCandidate[]> {
   const trimmed = subject.trim();
   if (!trimmed) {
     return [];
   }
 
-  const slug = normalizeText(trimmed).replace(/\s+/g, '_') || trimmed.toLowerCase();
   const limit = opts?.limit ?? 20;
+  const requestedLangs = (opts?.languages ?? [])
+    .map((l) => normalizeLanguageCode(l))
+    .filter((l): l is string => Boolean(l));
+
+  if (requestedLangs.length > 0) {
+    const olLangs = requestedLangs
+      .map(toOpenLibraryLangCode)
+      .filter((l): l is string => Boolean(l));
+
+    const cleanSubject = trimmed.replace(/"/g, '');
+    const parts = [`subject:"${cleanSubject}"`];
+    const alreadyJuvenile = /juvenile|children|kids|middle grade|young reader/i.test(cleanSubject);
+    if (opts?.kidFriendly && !alreadyJuvenile) {
+      parts.push('subject:"juvenile"');
+    }
+    if (olLangs.length === 1) {
+      parts.push(`language:${olLangs[0]}`);
+    } else if (olLangs.length > 1) {
+      parts.push(`(${olLangs.map((l) => `language:${l}`).join(' OR ')})`);
+    }
+
+    const q = parts.join(' ');
+    const url = `https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=${limit}&fields=${SEARCH_FIELDS}`;
+    const data = await fetchOpenLibraryJson<OpenLibrarySearchResponse>(url, opts);
+    if (!Array.isArray(data.docs)) {
+      return [];
+    }
+
+    const results: BookCandidate[] = [];
+    for (const rawDoc of data.docs) {
+      if (!rawDoc || typeof rawDoc !== 'object') continue;
+      const doc = rawDoc as OpenLibraryDoc;
+      const mapped = mapDocToCandidate(doc, { strictSingleLanguage: false });
+      if (!mapped || !mapped.coverUrl) continue;
+
+      const docLangs = Array.isArray(doc.language)
+        ? doc.language
+            .map((entry) => normalizeLanguageCode(entry))
+            .filter((entry): entry is string => Boolean(entry))
+        : [];
+      const matchedLang = requestedLangs.find((lang) => docLangs.includes(lang));
+      if (!matchedLang) continue;
+
+      // Only preserve language when the doc clearly matches one requested profile language
+      // (avoid stamping multi-language works with the wrong single language if title is foreign)
+      if (docLangs.length === 1 || requestedLangs.length === 1) {
+        mapped.language = docLangs.length === 1 ? docLangs[0] : matchedLang;
+      }
+      results.push(mapped);
+    }
+    return results;
+  }
+
+  const slug = normalizeText(trimmed).replace(/\s+/g, '_') || trimmed.toLowerCase();
   const url = `https://openlibrary.org/subjects/${encodeURIComponent(slug)}.json?limit=${limit}`;
   const data = await fetchOpenLibraryJson<OpenLibrarySubjectResponse>(url, opts);
   if (!Array.isArray(data.works)) {

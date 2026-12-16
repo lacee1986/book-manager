@@ -2,107 +2,129 @@
 
 :root,
 [data-theme="space"] {
-  --bg-canvas: #0b1026;
-  --bg-canvas-accent: radial-gradient(circle at 20% 15%, rgba(56, 189, 248, 0.18), transparent 45%),
-    radial-gradient(circle at 82% 8%, rgba(167, 139, 250, 0.16), transparent 40%);
-  --bg-surface: #141c3a;
-  --bg-surface-elevated: #1c274f;
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --accent-primary: #38bdf8;
-  --accent-secondary: #a78bfa;
-  --accent-contrast: #082f49;
-  --border-color: rgba(148, 163, 184, 0.25);
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --bg-canvas: #0e1326;
+  --bg-canvas-accent: radial-gradient(1px 1px at 24px 36px, rgba(248, 250, 252, 0.35), transparent),
+    radial-gradient(1px 1px at 92px 84px, rgba(245, 183, 49, 0.35), transparent),
+    radial-gradient(1.5px 1.5px at 156px 42px, rgba(248, 250, 252, 0.28), transparent);
+  --bg-canvas-size: 200px 140px;
+  --bg-surface: #161e38;
+  --bg-surface-elevated: #1e294b;
+  --text-primary: #f2f5fa;
+  --text-secondary: #a3b1cc;
+  --accent-primary: #f5b731;
+  --accent-secondary: #58b4ff;
+  --accent-contrast: #141824;
+  --accent-secondary-contrast: #081326;
+  --border-color: rgba(163, 177, 204, 0.24);
   --border-width: 1px;
-  --card-radius: 1rem;
-  --card-shadow: 0 12px 28px rgba(3, 7, 18, 0.45);
-  --shelf-plank-top: #334175;
-  --shelf-plank-front: linear-gradient(180deg, #25305a 0%, #171f3d 100%);
-  --shelf-plank-edge: #60a5fa;
-  --shelf-plank-shadow: 0 10px 18px rgba(2, 6, 23, 0.55);
-  --badge-bg: rgba(56, 189, 248, 0.18);
-  --badge-text: #7dd3fc;
+  --card-radius: 0.875rem;
+  --card-shadow: 0 10px 24px rgba(5, 8, 20, 0.42);
+  --shelf-plank-top: #4b5d8f;
+  --shelf-plank-front: linear-gradient(180deg, #2b375e 0%, #19213d 100%);
+  --shelf-plank-edge: #6f86bf;
+  --shelf-plank-shadow: 0 10px 18px rgba(4, 7, 18, 0.55);
+  --badge-bg: rgba(245, 183, 49, 0.16);
+  --badge-text: #fbd36a;
 }
 
 [data-theme="forest"] {
-  --bg-canvas: #f2f7ef;
-  --bg-canvas-accent: radial-gradient(circle at 12% 10%, rgba(134, 239, 172, 0.35), transparent 45%),
-    radial-gradient(circle at 88% 20%, rgba(253, 224, 71, 0.2), transparent 38%);
-  --bg-surface: #ffffff;
-  --bg-surface-elevated: #f8fbf5;
-  --text-primary: #1c3124;
-  --text-secondary: #4b6956;
-  --accent-primary: #2f855a;
-  --accent-secondary: #d97706;
+  --font-display: "Fraunces", Georgia, serif;
+  --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --bg-canvas: #ebf2e6;
+  --bg-canvas-accent: none;
+  --bg-canvas-size: auto;
+  --bg-surface: #fafcf7;
+  --bg-surface-elevated: #f0f6ec;
+  --text-primary: #152a1e;
+  --text-secondary: #486352;
+  --accent-primary: #1f6e43;
+  --accent-secondary: #d48806;
   --accent-contrast: #ffffff;
-  --border-color: #cde0ce;
+  --accent-secondary-contrast: #1a1408;
+  --border-color: #c5d9c4;
   --border-width: 1px;
-  --card-radius: 1rem;
-  --card-shadow: 0 10px 24px rgba(28, 49, 36, 0.08);
-  --shelf-plank-top: #a47148;
-  --shelf-plank-front: linear-gradient(180deg, #8b5e34 0%, #6f4518 100%);
-  --shelf-plank-edge: #bc8a5f;
-  --shelf-plank-shadow: 0 8px 14px rgba(60, 38, 16, 0.22);
-  --badge-bg: #dcfce7;
-  --badge-text: #166534;
+  --card-radius: 0.75rem;
+  --card-shadow: 0 6px 18px rgba(21, 42, 30, 0.08);
+  --shelf-plank-top: #b38054;
+  --shelf-plank-front: linear-gradient(180deg, #8b5e34 0%, #68421b 100%);
+  --shelf-plank-edge: #c79a6b;
+  --shelf-plank-shadow: 0 9px 16px rgba(54, 34, 14, 0.24);
+  --badge-bg: #dff0e2;
+  --badge-text: #155331;
 }
 
 [data-theme="comic"] {
-  --bg-canvas: #fff9db;
-  --bg-canvas-accent: radial-gradient(circle at 18% 12%, rgba(250, 204, 21, 0.35), transparent 42%),
-    radial-gradient(circle at 85% 15%, rgba(59, 130, 246, 0.14), transparent 36%);
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --bg-canvas: #fcf9ee;
+  --bg-canvas-accent: radial-gradient(rgba(20, 20, 20, 0.08) 1px, transparent 1px);
+  --bg-canvas-size: 16px 16px;
   --bg-surface: #ffffff;
-  --bg-surface-elevated: #fef08a;
-  --text-primary: #111827;
-  --text-secondary: #374151;
-  --accent-primary: #ef4444;
-  --accent-secondary: #2563eb;
+  --bg-surface-elevated: #fff3b8;
+  --text-primary: #141414;
+  --text-secondary: #3f3f46;
+  --accent-primary: #e63946;
+  --accent-secondary: #1d4ed8;
   --accent-contrast: #ffffff;
-  --border-color: #111827;
+  --accent-secondary-contrast: #ffffff;
+  --border-color: #141414;
   --border-width: 2px;
-  --card-radius: 0.75rem;
-  --card-shadow: 4px 4px 0px #111827;
-  --shelf-plank-top: #fde047;
-  --shelf-plank-front: linear-gradient(180deg, #facc15 0%, #eab308 100%);
-  --shelf-plank-edge: #111827;
-  --shelf-plank-shadow: 4px 6px 0px #111827;
-  --badge-bg: #dbeafe;
-  --badge-text: #1e40af;
+  --card-radius: 0.625rem;
+  --card-shadow: 3px 3px 0px #141414;
+  --shelf-plank-top: #ffe07d;
+  --shelf-plank-front: linear-gradient(180deg, #ffd166 0%, #f4b41a 100%);
+  --shelf-plank-edge: #141414;
+  --shelf-plank-shadow: 3px 5px 0px #141414;
+  --badge-bg: #e0ecff;
+  --badge-text: #1e3a8a;
 }
 
 [data-theme="cozy"] {
-  --bg-canvas: #f8f2e7;
-  --bg-canvas-accent: radial-gradient(circle at 15% 10%, rgba(245, 158, 11, 0.16), transparent 45%),
-    radial-gradient(circle at 85% 12%, rgba(180, 83, 9, 0.1), transparent 40%);
-  --bg-surface: #fffdf8;
-  --bg-surface-elevated: #f3eadb;
-  --text-primary: #2c1e16;
-  --text-secondary: #6b5344;
-  --accent-primary: #b45309;
-  --accent-secondary: #7c2d12;
-  --accent-contrast: #fffbeb;
-  --border-color: #e4d5c1;
+  --font-display: "Fraunces", Georgia, serif;
+  --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --bg-canvas: #edeae2;
+  --bg-canvas-accent: none;
+  --bg-canvas-size: auto;
+  --bg-surface: #faf9f5;
+  --bg-surface-elevated: #f1ede4;
+  --text-primary: #1e242b;
+  --text-secondary: #56606b;
+  --accent-primary: #1f5e5b;
+  --accent-secondary: #9a6b2f;
+  --accent-contrast: #ffffff;
+  --accent-secondary-contrast: #ffffff;
+  --border-color: #d6d0c4;
   --border-width: 1px;
-  --card-radius: 0.875rem;
-  --card-shadow: 0 10px 24px rgba(44, 30, 22, 0.08);
-  --shelf-plank-top: #8d5b3c;
-  --shelf-plank-front: linear-gradient(180deg, #6b4226 0%, #4e2f1a 100%);
-  --shelf-plank-edge: #a67350;
-  --shelf-plank-shadow: 0 10px 18px rgba(44, 30, 22, 0.25);
-  --badge-bg: #fef3c7;
-  --badge-text: #92400e;
+  --card-radius: 0.625rem;
+  --card-shadow: 0 6px 18px rgba(30, 36, 43, 0.07);
+  --shelf-plank-top: #7d583e;
+  --shelf-plank-front: linear-gradient(180deg, #5c3d28 0%, #412919 100%);
+  --shelf-plank-edge: #9b7355;
+  --shelf-plank-shadow: 0 10px 18px rgba(30, 24, 18, 0.25);
+  --badge-bg: #e2eeed;
+  --badge-text: #164846;
 }
 
 body {
   margin: 0;
-  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--font-body);
   background-color: var(--bg-canvas);
   color: var(--text-primary);
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--font-display);
 }
 
 .theme-canvas {
   background-color: var(--bg-canvas);
   background-image: var(--bg-canvas-accent);
+  background-size: var(--bg-canvas-size);
   color: var(--text-primary);
 }
 
@@ -116,11 +138,27 @@ body {
 .shelf-plank {
   position: relative;
   height: 18px;
-  border-radius: 6px;
+  border-radius: 5px;
   background: var(--shelf-plank-front);
   border-top: 4px solid var(--shelf-plank-top);
   border-bottom: 2px solid var(--shelf-plank-edge);
   box-shadow: var(--shelf-plank-shadow);
+}
+
+.book-spine-overlay {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.24) 0px,
+    rgba(0, 0, 0, 0.2) 4px,
+    rgba(255, 255, 255, 0.08) 7px,
+    transparent 12px
+  );
+}
+
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  .mobile-tablet-only {
+    display: none !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

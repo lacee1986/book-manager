@@ -887,7 +887,7 @@ export function ParentSettingsModal({ open, onClose }: ParentSettingsModalProps)
                   className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold sm:text-sm"
                   style={{
                     backgroundColor: 'var(--accent-secondary)',
-                    color: '#ffffff',
+                    color: 'var(--accent-secondary-contrast)',
                   }}
                 >
                   <RefreshCw className={`h-4 w-4 ${checkingReleases ? 'animate-spin' : ''}`} />

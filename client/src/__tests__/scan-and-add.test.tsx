@@ -443,6 +443,8 @@ describe('ScanAndAddView, BarcodeScanner, and ManualBookForm', () => {
 
     render(<ScanAndAddView />);
 
+    expect(screen.getByTestId('barcode-scanner-container')).toHaveClass('mobile-tablet-only');
+
     const isbnInput = screen.getByLabelText(/isbn-10 or isbn-13/i);
     fireEvent.change(isbnInput, { target: { value: '9789631191233' } });
     fireEvent.submit(isbnInput.closest('form')!);
@@ -474,6 +476,8 @@ describe('ScanAndAddView, BarcodeScanner, and ManualBookForm', () => {
     });
 
     render(<ScanAndAddView />);
+
+    expect(screen.getByTestId('barcode-scanner-container')).toHaveClass('mobile-tablet-only');
 
     // First look up an ISBN
     const isbnScannerInput = screen.getByLabelText(/isbn-10 or isbn-13/i);

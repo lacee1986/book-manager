@@ -8,7 +8,6 @@ import {
   Heart,
   Plus,
   Search,
-  Sparkles,
   Users,
 } from 'lucide-react';
 import {
@@ -386,19 +385,11 @@ export function ScanAndAddView({ onBookAdded }: ScanAndAddViewProps) {
     <div className="mx-auto max-w-5xl space-y-6">
       <section className="theme-surface space-y-5 p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span
-              className="flex h-10 w-10 items-center justify-center rounded-xl"
-              style={{ backgroundColor: 'var(--badge-bg)', color: 'var(--badge-text)' }}
-            >
-              <Sparkles className="h-5 w-5" />
-            </span>
-            <div>
-              <h1 className="text-xl font-extrabold sm:text-2xl">Scan &amp; Add Books</h1>
-              <p className="text-xs sm:text-sm" style={{ color: 'var(--text-secondary)' }}>
-                Search English, Hungarian, or international books, scan an ISBN, or add manually
-              </p>
-            </div>
+          <div>
+            <h1 className="font-display text-xl font-bold sm:text-2xl">Scan &amp; Add Books</h1>
+            <p className="text-xs sm:text-sm" style={{ color: 'var(--text-secondary)' }}>
+              Search English, Hungarian, or international editions, or add a book manually
+            </p>
           </div>
 
           <button
@@ -449,7 +440,9 @@ export function ScanAndAddView({ onBookAdded }: ScanAndAddViewProps) {
           </button>
         </form>
 
-        <BarcodeScanner onIsbnDetected={handleIsbnDetected} />
+        <div className="mobile-tablet-only" data-testid="barcode-scanner-container">
+          <BarcodeScanner onIsbnDetected={handleIsbnDetected} />
+        </div>
       </section>
 
       {showManualForm && (

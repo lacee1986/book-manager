@@ -113,13 +113,21 @@ export function BookCoverCard({ book, onSelect, badge, footerAction }: BookCover
           }}
         >
           {showImage ? (
-            <img
-              src={coverSrc!}
-              alt={`${book.title} cover`}
-              onError={() => setImgFailed(true)}
-              className="h-full w-full object-cover"
-              loading="lazy"
-            />
+            <>
+              <img
+                src={coverSrc!}
+                alt={`${book.title} cover`}
+                onError={() => setImgFailed(true)}
+                onLoad={(e) => {
+                  if (e.currentTarget.naturalWidth <= 1 || e.currentTarget.naturalHeight <= 1) {
+                    setImgFailed(true);
+                  }
+                }}
+                className="h-full w-full object-cover"
+                loading="lazy"
+              />
+              <div className="book-spine-overlay pointer-events-none absolute inset-0" aria-hidden="true" />
+            </>
           ) : (
             <div
               className="relative flex h-full w-full flex-col justify-between p-3 pl-5"
@@ -186,7 +194,7 @@ export function BookCoverCard({ book, onSelect, badge, footerAction }: BookCover
                   className="rounded-md px-1.5 py-0.5 text-[10px] font-extrabold shadow-sm"
                   style={{
                     backgroundColor: 'var(--accent-secondary)',
-                    color: '#ffffff',
+                    color: 'var(--accent-secondary-contrast)',
                   }}
                 >
                   {languagePill}

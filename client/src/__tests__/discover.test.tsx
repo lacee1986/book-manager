@@ -71,7 +71,7 @@ function makeNotification(
     workKey: '/works/OL999W',
     isbn13: '9780141321000',
     authorName: 'Tóth Krisztina',
-    coverUrl: null,
+    coverUrl: 'https://covers.openlibrary.org/b/id/1001-M.jpg',
     language: 'hu',
     publishedDate: '2026-11-01',
     isRead: false,
@@ -91,7 +91,7 @@ function makeSuggestion(
     language: 'en',
     seriesName: null,
     seriesNumber: null,
-    coverUrl: null,
+    coverUrl: 'https://covers.openlibrary.org/b/id/2002-M.jpg',
     publishedYear: 2024,
     subjects: ['Fantasy'],
     ...overrides,
@@ -614,6 +614,46 @@ describe('DiscoverView and NotificationDrawer', () => {
     resolveMarkRead({ notification: { ...notifications[0], isRead: true } });
     await waitFor(() => {
       expect(onNotificationsChanged).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('hides coverless recommendations and opens CoverZoomModal with upgraded high-res cover on cover click', async () => {
+    mockedApi.getDiscover.mockResolvedValue({
+      newReleases: [],
+      nextInSeries: [],
+      moreByAuthors: [
+        makeSuggestion({
+          suggestionKey: 'work:/works/OL_WITH_COVER',
+          reason: 'More by Dav Pilkey',
+          title: 'Cat Kid Comic Club',
+          authors: ['Dav Pilkey'],
+          coverUrl: 'https://covers.openlibrary.org/b/id/123456-M.jpg',
+        }),
+        makeSuggestion({
+          suggestionKey: 'work:/works/OL_NO_COVER',
+          reason: 'More by Dav Pilkey',
+          title: 'Coverless Hidden Book',
+          authors: ['Dav Pilkey'],
+          coverUrl: null,
+        }),
+      ],
+      becauseYouRead: [],
+    });
+
+    render(<DiscoverView />);
+
+    expect(await screen.findByText('Cat Kid Comic Club')).toBeInTheDocument();
+    expect(screen.queryByText('Coverless Hidden Book')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /zoom cover for cat kid comic club/i }));
+
+    const dialog = await screen.findByRole('dialog');
+    const largeCover = within(dialog).getByRole('img', { name: /cat kid comic club large cover/i });
+    expect(largeCover).toHaveAttribute('src', 'https://covers.openlibrary.org/b/id/123456-L.jpg');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /close cover zoom/i }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
   });
 });
