@@ -1,5 +1,10 @@
 import path from 'node:path';
 
+export interface BookstoreConfig {
+  name: string;
+  searchUrl: string;
+}
+
 export interface AppConfig {
   port: number;
   dataDir: string;
@@ -8,6 +13,25 @@ export interface AppConfig {
   googleBooksApiKey?: string;
   releaseCheckCron: string;
   clientDistDir: string;
+  bookstore: BookstoreConfig | null;
+}
+
+function parseBookstoreConfig(env: NodeJS.ProcessEnv): BookstoreConfig | null {
+  const name = env.BOOKSTORE_NAME?.trim() ?? '';
+  const searchUrl = env.BOOKSTORE_SEARCH_URL?.trim() ?? '';
+  if (!name || !searchUrl) {
+    return null;
+  }
+
+  try {
+    const testUrl = new URL(searchUrl.replace(/\{query\}/g, 'book'));
+    if (testUrl.protocol !== 'http:' && testUrl.protocol !== 'https:') {
+      return null;
+    }
+    return { name, searchUrl };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -32,6 +56,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const clientDistDir = env.CLIENT_DIST_DIR
     ? path.resolve(env.CLIENT_DIST_DIR)
     : path.resolve(import.meta.dirname, '../../client/dist');
+  const bookstore = parseBookstoreConfig(env);
 
   return {
     port,
@@ -41,5 +66,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     googleBooksApiKey,
     releaseCheckCron,
     clientDistDir,
+    bookstore,
   };
 }

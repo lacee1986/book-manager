@@ -68,6 +68,15 @@ export interface FamilyWishlistGroup {
   books: Book[];
 }
 
+export interface BookstoreConfig {
+  name: string;
+  searchUrl: string;
+}
+
+export interface PublicConfig {
+  bookstore: BookstoreConfig | null;
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (typeof init.body === 'string' && !headers.has('Content-Type')) {
@@ -103,6 +112,10 @@ function pinHeaders(parentPin?: string): HeadersInit | undefined {
 export const api = {
   getHealth(): Promise<{ status: string }> {
     return request('/api/health');
+  },
+
+  getPublicConfig(): Promise<PublicConfig> {
+    return request('/api/config');
   },
 
   getPinStatus(): Promise<{ hasPin: boolean }> {

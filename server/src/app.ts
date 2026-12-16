@@ -54,6 +54,10 @@ function registerSpaStaticFallback(app: Hono, clientDistDir: string): void {
 export function createApp(deps: AppDependencies): Hono {
   const app = new Hono();
 
+  app.get('/api/config', (c) => {
+    return c.json({ bookstore: deps.config.bookstore });
+  });
+
   registerProfileRoutes(app, deps.db);
   registerBookRoutes(app, deps.db, {
     coversDir: deps.config.coversDir,

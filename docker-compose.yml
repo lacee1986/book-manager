@@ -11,6 +11,8 @@ services:
       TZ: ${TZ:-Europe/Budapest}
       GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}
       RELEASE_CHECK_CRON: ${RELEASE_CHECK_CRON:-0 4 * * *}
+      BOOKSTORE_NAME: ${BOOKSTORE_NAME:-}
+      BOOKSTORE_SEARCH_URL: ${BOOKSTORE_SEARCH_URL:-}
     volumes:
       - ./data:/data
     healthcheck:

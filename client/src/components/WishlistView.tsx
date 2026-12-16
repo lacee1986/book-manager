@@ -3,7 +3,7 @@ import { MotionConfig } from 'motion/react';
 import { Check, ExternalLink, Eye, Heart, Plus, Sparkles } from 'lucide-react';
 import type { Book } from '@family-bookshelf/shared';
 import { useProfile } from '../context/ProfileContext';
-import { api, type FamilyWishlistGroup } from '../lib/api';
+import { api, type BookstoreConfig, type FamilyWishlistGroup } from '../lib/api';
 import { Avatar } from './Avatar';
 import { BookCoverCard } from './BookCoverCard';
 import { BookDetailModal } from './BookDetailModal';
@@ -47,17 +47,31 @@ function chunkItems<T>(items: T[], size: number): T[][] {
   return chunks;
 }
 
-function buildEasonsSearchUrl(book: Pick<Book, 'title' | 'authors'>): string {
+function buildBookstoreSearchUrl(
+  book: Pick<Book, 'title' | 'authors'>,
+  searchUrlTemplate: string
+): string | null {
   const firstAuthor = book.authors.find(
     (author) => author.trim() && author.trim().toLowerCase() !== 'unknown author'
   );
   const query = firstAuthor ? `${book.title.trim()} ${firstAuthor.trim()}` : book.title.trim();
-  return `https://www.easons.com/search?q=${encodeURIComponent(query)}`;
+  const encoded = encodeURIComponent(query);
+  const rawUrl = searchUrlTemplate.includes('{query}')
+    ? searchUrlTemplate.replace(/\{query\}/g, encoded)
+    : `${searchUrlTemplate}${searchUrlTemplate.includes('?') ? '&' : '?'}q=${encoded}`;
+
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
 }
 
 interface WishlistRowsProps {
   books: Book[];
   columns: number;
+  bookstore: BookstoreConfig | null;
   onSelectBook: (book: Book) => void;
   readOnly?: boolean;
   movingBookId?: string | null;
@@ -67,6 +81,7 @@ interface WishlistRowsProps {
 function WishlistRows({
   books,
   columns,
+  bookstore,
   onSelectBook,
   readOnly = false,
   movingBookId = null,
@@ -79,15 +94,15 @@ function WishlistRows({
       {rows.map((row, rowIdx) => (
         <div key={rowIdx} className="space-y-0">
           <div className="grid grid-cols-2 items-start gap-4 px-2 pb-3 sm:grid-cols-3 sm:gap-5 sm:px-4 md:grid-cols-4 lg:grid-cols-5">
-            {row.map((book) => (
-              <BookCoverCard
-                key={book.id}
-                book={book}
-                onSelect={onSelectBook}
-                priority={rowIdx === 0}
-                footerAction={
+            {row.map((book) => {
+              const showGotIt = !readOnly && Boolean(onGotIt);
+              const bookstoreHref = bookstore
+                ? buildBookstoreSearchUrl(book, bookstore.searchUrl)
+                : null;
+              const footerAction =
+                showGotIt || bookstoreHref ? (
                   <div className="flex flex-col gap-1.5">
-                    {!readOnly && onGotIt && (
+                    {showGotIt && onGotIt && (
                       <button
                         type="button"
                         disabled={movingBookId === book.id}
@@ -102,24 +117,35 @@ function WishlistRows({
                         {movingBookId === book.id ? 'Moving...' : 'Got it!'}
                       </button>
                     )}
-                    <a
-                      href={buildEasonsSearchUrl(book)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex w-full items-center justify-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-bold transition hover:opacity-85"
-                      style={{
-                        backgroundColor: 'var(--bg-surface-elevated)',
-                        color: 'var(--text-secondary)',
-                        border: '1px solid var(--border-color)',
-                      }}
-                    >
-                      <ExternalLink className="h-3 w-3 shrink-0" />
-                      <span>Check on Easons</span>
-                    </a>
+                    {bookstoreHref && bookstore && (
+                      <a
+                        href={bookstoreHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex w-full items-center justify-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-bold transition hover:opacity-85"
+                        style={{
+                          backgroundColor: 'var(--bg-surface-elevated)',
+                          color: 'var(--text-secondary)',
+                          border: '1px solid var(--border-color)',
+                        }}
+                      >
+                        <ExternalLink className="h-3 w-3 shrink-0" />
+                        <span>Check on {bookstore.name}</span>
+                      </a>
+                    )}
                   </div>
-                }
-              />
-            ))}
+                ) : undefined;
+
+              return (
+                <BookCoverCard
+                  key={book.id}
+                  book={book}
+                  onSelect={onSelectBook}
+                  priority={rowIdx === 0}
+                  footerAction={footerAction}
+                />
+              );
+            })}
           </div>
           <div className="shelf-plank" aria-hidden="true" />
         </div>
@@ -143,6 +169,7 @@ export function WishlistView({ onOpenAdd, onBookMovedToShelf }: WishlistViewProp
   const [movingBookId, setMovingBookId] = useState<string | null>(null);
   const [selectedBook, setSelectedBook] = useState<Book | null>(null);
   const [celebrationMessage, setCelebrationMessage] = useState<string | null>(null);
+  const [bookstore, setBookstore] = useState<BookstoreConfig | null>(null);
 
   const [familyWishlists, setFamilyWishlists] = useState<FamilyWishlistGroup[]>([]);
   const [familyLoading, setFamilyLoading] = useState(false);
@@ -220,6 +247,21 @@ export function WishlistView({ onOpenAdd, onBookMovedToShelf }: WishlistViewProp
   useEffect(() => {
     void loadFamilyWishlists();
   }, [loadFamilyWishlists]);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .getPublicConfig()
+      .then((cfg) => {
+        if (active) setBookstore(cfg.bookstore ?? null);
+      })
+      .catch(() => {
+        if (active) setBookstore(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleGotIt = useCallback(
     async (book: Book) => {
@@ -359,6 +401,7 @@ export function WishlistView({ onOpenAdd, onBookMovedToShelf }: WishlistViewProp
             <WishlistRows
               books={books}
               columns={columns}
+              bookstore={bookstore}
               onSelectBook={setSelectedBook}
               movingBookId={movingBookId}
               onGotIt={(book) => void handleGotIt(book)}
@@ -460,6 +503,7 @@ export function WishlistView({ onOpenAdd, onBookMovedToShelf }: WishlistViewProp
               <WishlistRows
                 books={activeKidGroup.books}
                 columns={columns}
+                bookstore={bookstore}
                 readOnly={true}
                 onSelectBook={() => undefined}
               />

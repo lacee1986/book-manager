@@ -18,10 +18,43 @@ describe('Health, Profiles & Household PIN API', () => {
     db.close();
   });
 
-  it('returns 200 ok on GET /api/health', async () => {
+  it('returns 200 ok on GET /api/health and exposes safe optional bookstore config on GET /api/config', async () => {
     const res = await app.request('/api/health');
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ status: 'ok' });
+
+    const defaultCfgRes = await app.request('/api/config');
+    expect(defaultCfgRes.status).toBe(200);
+    expect(await defaultCfgRes.json()).toEqual({ bookstore: null });
+
+    const easonsApp = createApp({
+      db,
+      config: loadConfig({
+        DATA_DIR: '/tmp/fb-test',
+        BOOKSTORE_NAME: 'Easons',
+        BOOKSTORE_SEARCH_URL: 'https://www.easons.com/search?q={query}',
+      }),
+    });
+    const easonsCfgRes = await easonsApp.request('/api/config');
+    expect(easonsCfgRes.status).toBe(200);
+    expect(await easonsCfgRes.json()).toEqual({
+      bookstore: {
+        name: 'Easons',
+        searchUrl: 'https://www.easons.com/search?q={query}',
+      },
+    });
+
+    const unsafeApp = createApp({
+      db,
+      config: loadConfig({
+        DATA_DIR: '/tmp/fb-test',
+        BOOKSTORE_NAME: 'Bad',
+        BOOKSTORE_SEARCH_URL: 'javascript:alert(1)',
+      }),
+    });
+    const unsafeCfgRes = await unsafeApp.request('/api/config');
+    expect(unsafeCfgRes.status).toBe(200);
+    expect(await unsafeCfgRes.json()).toEqual({ bookstore: null });
   });
 
   it('allows first-run onboarding profile creation with default and custom readingLanguages', async () => {

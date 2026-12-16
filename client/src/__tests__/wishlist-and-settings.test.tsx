@@ -65,6 +65,7 @@ vi.mock('../context/ProfileContext', () => ({
 vi.mock('../lib/api', () => ({
   api: {
     getBooks: vi.fn(),
+    getPublicConfig: vi.fn(),
     markGotIt: vi.fn(),
     getFamilyWishlists: vi.fn(),
     updateBook: vi.fn(),
@@ -130,9 +131,16 @@ describe('WishlistView, CelebrationPop, Parent Peek & ParentSettingsModal', () =
     profileState.activeProfile = kidProfileOne;
     profileState.hasPin = false;
     mockRefreshProfiles.mockResolvedValue(profileState.profiles);
+    mockedApi.getPublicConfig.mockResolvedValue({ bookstore: null });
   });
 
   it('marks a wishlist book as "Got it!", removes it from wishlist, notifies parent, and shows CelebrationPop', async () => {
+    mockedApi.getPublicConfig.mockResolvedValue({
+      bookstore: {
+        name: 'Easons',
+        searchUrl: 'https://www.easons.com/search?q={query}',
+      },
+    });
     const wishOne = makeBook({
       id: 'w1',
       profileId: 'kid-1',
@@ -236,13 +244,10 @@ describe('WishlistView, CelebrationPop, Parent Peek & ParentSettingsModal', () =
     expect(mockedApi.getFamilyWishlists).toHaveBeenCalledWith('parent-1');
     expect(within(familySection).getByText('Percy Jackson: The Lightning Thief')).toBeInTheDocument();
 
-    // Read-only: no "Got it!" or delete buttons inside Family Wishlists, but includes Check on Easons link
+    // Read-only: no "Got it!" or delete buttons inside Family Wishlists, and omits bookstore link when unconfigured
     expect(within(familySection).queryByRole('button', { name: /got it!/i })).not.toBeInTheDocument();
     expect(within(familySection).queryByRole('button', { name: /delete/i })).not.toBeInTheDocument();
-    expect(within(familySection).getByRole('link', { name: /check on easons/i })).toHaveAttribute(
-      'href',
-      'https://www.easons.com/search?q=Percy%20Jackson%3A%20The%20Lightning%20Thief%20Rick%20Riordan'
-    );
+    expect(within(familySection).queryByRole('link', { name: /check on/i })).not.toBeInTheDocument();
 
     // Switch kid peek tab to Zorka
     fireEvent.click(within(familySection).getByRole('button', { name: /zorka/i }));
