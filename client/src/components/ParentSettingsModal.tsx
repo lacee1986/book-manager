@@ -320,7 +320,7 @@ export function ParentSettingsModal({ open, onClose }: ParentSettingsModalProps)
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 py-8 backdrop-blur-xs sm:px-6 sm:py-10"
       onClick={onClose}
     >
       <div
@@ -328,7 +328,7 @@ export function ParentSettingsModal({ open, onClose }: ParentSettingsModalProps)
         aria-modal="true"
         aria-labelledby={titleId}
         onClick={(e) => e.stopPropagation()}
-        className="theme-surface relative max-h-[90vh] w-full max-w-2xl overflow-y-auto p-5 sm:p-6"
+        className="theme-surface relative max-h-[82vh] w-full max-w-2xl overflow-y-auto px-5 py-7 sm:px-7 sm:py-8"
       >
         <div className="mb-5 flex items-start justify-between gap-3 pr-10">
           <div className="flex items-center gap-2.5">

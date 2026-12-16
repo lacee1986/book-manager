@@ -642,4 +642,70 @@ describe('International Book Search Aggregation & Caching', () => {
     expect(second.warnings).toEqual([]);
     expect(googleCallCount).toBe(1);
   });
+
+  it('expands single-word compound query "Dogman" to "Dog Man" series and preserves distinct subtitles/workKeys', async () => {
+    const mockFetch = vi.fn(async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('openlibrary.org/search.json')) {
+        const parsed = new URL(url);
+        const q = parsed.searchParams.get('q');
+        if (q === 'Dogman') {
+          return jsonResponse({
+            docs: [
+              {
+                key: '/works/OL17610986W',
+                title: 'Dog Man',
+                author_name: ['Dav Pilkey'],
+                language: ['eng'],
+                cover_i: 7894142,
+              },
+            ],
+          });
+        }
+        if (q === 'Dog Man') {
+          return jsonResponse({
+            docs: [
+              {
+                key: '/works/OL17610986W',
+                title: 'Dog Man',
+                author_name: ['Dav Pilkey'],
+                language: ['eng'],
+                cover_i: 7894142,
+              },
+              {
+                key: '/works/OL20573281W',
+                title: 'Dog Man',
+                subtitle: 'Fetch-22',
+                author_name: ['Dav Pilkey'],
+                language: ['eng'],
+                cover_i: 10080180,
+              },
+              {
+                key: '/works/OL17922359W',
+                title: 'Dog Man',
+                subtitle: 'Lord of the Fleas',
+                author_name: ['Dav Pilkey'],
+                language: ['eng'],
+                cover_i: 8754143,
+              },
+            ],
+          });
+        }
+      }
+      if (url.includes('googleapis.com/books/v1/volumes')) {
+        return jsonResponse({ items: [] });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as unknown as typeof fetch;
+
+    const res = await searchBooksForProfile(db, 'leo', 'Dogman', { fetchFn: mockFetch });
+    expect(res.warnings).toEqual([]);
+    expect(res.results.map((r) => r.title)).toEqual([
+      'Dog Man',
+      'Dog Man: Fetch-22',
+      'Dog Man: Lord of the Fleas',
+    ]);
+    expect(res.results[1].seriesName).toBe('Dog Man');
+    expect(res.results[2].seriesName).toBe('Dog Man');
+  });
 });

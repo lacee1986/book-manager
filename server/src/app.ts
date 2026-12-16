@@ -39,8 +39,14 @@ function registerSpaStaticFallback(app: Hono, clientDistDir: string): void {
 
     if (insideRoot && fs.existsSync(candidatePath) && fs.statSync(candidatePath).isFile()) {
       const data = await fs.promises.readFile(candidatePath);
-      const mime = getMimeType(candidatePath) ?? 'application/octet-stream';
-      return c.body(data, 200, { 'Content-Type': mime });
+      const mime = candidatePath.endsWith('.webmanifest')
+        ? 'application/manifest+json'
+        : (getMimeType(candidatePath) ?? 'application/octet-stream');
+      const headers: Record<string, string> = { 'Content-Type': mime };
+      if (relativePath === 'sw.js') {
+        headers['Cache-Control'] = 'no-cache';
+      }
+      return c.body(data, 200, headers);
     }
 
     const html = await fs.promises.readFile(indexPath);

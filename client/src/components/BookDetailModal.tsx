@@ -151,7 +151,7 @@ export function BookDetailModal({ book, onClose, onUpdated, onDeleted }: BookDet
         notes: notes.trim() || null,
       });
       onUpdated(updated);
-      setSavedFeedback('Details saved');
+      onClose();
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Failed to save book details');
     } finally {

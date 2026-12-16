@@ -198,8 +198,8 @@ function buildNextInSeries(
       suggestions.push({
         suggestionKey,
         reason: isGap
-          ? `Missing volume #${num} in the ${group.seriesName} series`
-          : `Next in the ${group.seriesName} series after #${maxOwned}`,
+          ? `Missing #${num} in ${group.seriesName}`
+          : `Next in ${group.seriesName} (#${num})`,
         title: `${group.seriesName} #${num}`,
         authors: group.authors,
         isbn13: null,
@@ -415,6 +415,12 @@ function isAppropriateForContext(candidate: BookCandidate, isKidContext: boolean
  * Generates metadata-based book suggestions (nextInSeries, moreByAuthors, becauseYouRead)
  * filtered strictly by cover presence, profile reading languages, and kid-safe context.
  */
+function truncateLabel(value: string, maxLen: number): string {
+  const trimmed = value.trim();
+  if (trimmed.length <= maxLen) return trimmed;
+  return `${trimmed.slice(0, Math.max(1, maxLen - 1)).trimEnd()}…`;
+}
+
 export async function getSuggestionsForProfile(
   db: DatabaseSync,
   profileId: string,
@@ -486,7 +492,7 @@ export async function getSuggestionsForProfile(
         toSuggestionItem(
           candidate,
           suggestionKey,
-          `More by ${seed.authorName} (since you own ${seed.seedTitle})`
+          `More by ${seed.authorName}`
         )
       );
 
@@ -541,7 +547,7 @@ export async function getSuggestionsForProfile(
         toSuggestionItem(
           candidate,
           suggestionKey,
-          `Because you read ${seed.seedTitle} (${seed.subject})`
+          `Because you read ${truncateLabel(seed.seedTitle, 32)}`
         )
       );
 

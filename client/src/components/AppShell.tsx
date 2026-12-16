@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useProfile } from '../context/ProfileContext';
 import { THEME_LIST, THEMES } from '../themes/themes';
+import { AppLogo } from './AppLogo';
 import { Avatar } from './Avatar';
 
 export type AppTab = 'shelf' | 'wishlist' | 'add' | 'discover';
@@ -93,15 +94,15 @@ export function AppShell({
     <div className="theme-canvas flex min-h-screen flex-col lg:flex-row">
       <nav
         aria-label="Primary navigation"
-        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t px-2 py-2 lg:static lg:inset-auto lg:w-64 lg:shrink-0 lg:flex-col lg:items-stretch lg:justify-between lg:border-r lg:border-t-0 lg:p-4"
+        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-1 border-t px-2 py-1.5 lg:sticky lg:top-0 lg:inset-auto lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:items-stretch lg:justify-between lg:overflow-y-auto lg:border-r lg:border-t-0 lg:p-4"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-color)',
         }}
       >
-        <div className="flex w-full items-center justify-around gap-1 lg:flex-col lg:items-stretch lg:gap-1.5">
+        <div className="flex flex-1 items-center justify-around gap-0.5 lg:flex-none lg:flex-col lg:items-stretch lg:gap-1.5">
           <div className="mb-5 hidden items-center gap-3 px-2 pt-1 lg:flex">
-            <BookOpen className="h-6 w-6 shrink-0" style={{ color: 'var(--accent-primary)' }} />
+            <AppLogo size={32} className="shrink-0" />
             <div className="min-w-0">
               <p className="font-display truncate text-base font-bold tracking-tight">Family Bookshelf</p>
               <p className="truncate text-xs" style={{ color: 'var(--text-secondary)' }}>
@@ -119,7 +120,7 @@ export function AppShell({
                 type="button"
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => onTabChange(item.id)}
-                className="flex flex-1 flex-col items-center justify-center gap-1 rounded-lg px-3 py-2 text-xs font-semibold transition lg:flex-none lg:flex-row lg:justify-start lg:gap-3 lg:px-3.5 lg:py-2.5 lg:text-sm"
+                className="flex flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1.5 py-1.5 text-[11px] font-semibold transition lg:flex-none lg:flex-row lg:justify-start lg:gap-3 lg:px-3.5 lg:py-2.5 lg:text-sm"
                 style={{
                   backgroundColor: isActive ? 'var(--bg-surface-elevated)' : 'transparent',
                   color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
@@ -130,25 +131,35 @@ export function AppShell({
                   className="h-4 w-4 shrink-0"
                   style={{ color: isActive ? 'var(--accent-primary)' : 'currentColor' }}
                 />
-                <span>{item.label}</span>
+                <span className="truncate">{item.label}</span>
               </button>
             );
           })}
         </div>
 
-        <div className="hidden pt-4 lg:block">
+        <div className="order-first shrink-0 lg:order-last lg:pt-4">
           <button
             type="button"
             onClick={logoutToPicker}
-            className="flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold transition"
+            title={`Switch profile (${activeProfile.name})`}
+            className="flex items-center gap-1.5 rounded-xl px-2 py-1.5 text-left text-xs font-bold transition lg:w-full lg:justify-between lg:gap-2.5 lg:px-3 lg:py-2.5"
             style={{
               backgroundColor: 'var(--bg-surface-elevated)',
               color: 'var(--text-primary)',
               border: '1px solid var(--border-color)',
             }}
           >
-            <ArrowLeftRight className="h-4 w-4" />
-            Switch Profile
+            <span className="sr-only">Switch Profile: </span>
+            <span className="flex min-w-0 items-center gap-2">
+              <Avatar avatarId={activeProfile.avatarId} size={28} />
+              <span className="max-w-[4.5rem] truncate text-[11px] font-bold sm:max-w-[7rem] lg:max-w-none lg:text-sm">
+                {activeProfile.name}
+              </span>
+            </span>
+            <ArrowLeftRight
+              className="hidden h-4 w-4 shrink-0 lg:block"
+              style={{ color: 'var(--text-secondary)' }}
+            />
           </button>
         </div>
       </nav>
@@ -161,28 +172,13 @@ export function AppShell({
             borderBottom: 'var(--border-width) solid var(--border-color)',
           }}
         >
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={logoutToPicker}
-              className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-3 transition"
-              style={{
-                backgroundColor: 'var(--bg-surface-elevated)',
-                border: '1px solid var(--border-color)',
-              }}
-              title="Switch family profile"
-            >
-              <Avatar avatarId={activeProfile.avatarId} size={34} />
-              <span className="text-sm font-bold" style={{ color: 'var(--text-primary)' }}>
-                {activeProfile.name}
+          <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2.5 lg:hidden">
+              <AppLogo size={28} className="shrink-0" />
+              <span className="font-display text-base font-bold tracking-tight">
+                Family Bookshelf
               </span>
-              <span
-                className="text-xs font-medium capitalize"
-                style={{ color: 'var(--text-secondary)' }}
-              >
-                {activeProfile.role}
-              </span>
-            </button>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">

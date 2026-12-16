@@ -733,66 +733,95 @@ export function ScanAndAddView({ onBookAdded }: ScanAndAddViewProps) {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <section className="theme-surface space-y-5 p-4 sm:p-6">
+      <section className="theme-surface space-y-5 p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="font-display text-xl font-bold sm:text-2xl">Add Books</h1>
             <p className="text-xs sm:text-sm" style={{ color: 'var(--text-secondary)' }}>
-              Search English, Hungarian, or international editions, or add a book manually
+              Find books by title, author, series, or ISBN — or enter one yourself.
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowManualForm((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold transition sm:text-sm"
+          <div
+            className="inline-flex rounded-xl p-1"
             style={{
               backgroundColor: 'var(--bg-surface-elevated)',
-              color: 'var(--text-primary)',
               border: '1px solid var(--border-color)',
             }}
           >
-            <BookPlus className="h-4 w-4" />
-            Add Manually
-          </button>
-        </div>
-
-        <form onSubmit={handleSearchSubmit} className="flex flex-wrap gap-2">
-          <div className="min-w-[220px] flex-1">
-            <label htmlFor={searchInputId} className="sr-only">
-              Search books by title, author, or ISBN
-            </label>
-            <input
-              id={searchInputId}
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by title, author, or ISBN (e.g. A Pál utcai fiúk, Harry Potter)..."
-              className="w-full rounded-xl px-4 py-2.5 text-sm outline-none"
+            <button
+              type="button"
+              aria-pressed={!showManualForm}
+              onClick={() => setShowManualForm(false)}
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-extrabold transition"
               style={{
-                backgroundColor: 'var(--bg-surface-elevated)',
-                color: 'var(--text-primary)',
-                border: '1px solid var(--border-color)',
+                backgroundColor: !showManualForm ? 'var(--accent-primary)' : 'transparent',
+                color: !showManualForm ? 'var(--accent-contrast)' : 'var(--text-secondary)',
               }}
-            />
+            >
+              <Search className="h-3.5 w-3.5" />
+              Search Catalog
+            </button>
+            <button
+              type="button"
+              aria-pressed={showManualForm}
+              onClick={() => setShowManualForm(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-extrabold transition"
+              style={{
+                backgroundColor: showManualForm ? 'var(--accent-primary)' : 'transparent',
+                color: showManualForm ? 'var(--accent-contrast)' : 'var(--text-secondary)',
+              }}
+            >
+              <BookPlus className="h-3.5 w-3.5" />
+              Add Manually
+            </button>
           </div>
-          <button
-            type="submit"
-            disabled={searching || !query.trim()}
-            className="inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-xs font-extrabold transition disabled:opacity-60 sm:text-sm"
-            style={{
-              backgroundColor: 'var(--accent-primary)',
-              color: 'var(--accent-contrast)',
-            }}
-          >
-            <Search className="h-4 w-4" />
-            {searching ? 'Searching...' : 'Search'}
-          </button>
-        </form>
-
-        <div className="mobile-tablet-only" data-testid="barcode-scanner-container">
-          <BarcodeScanner onIsbnDetected={handleIsbnDetected} />
         </div>
+
+        {!showManualForm && (
+          <>
+            <form onSubmit={handleSearchSubmit} className="flex flex-wrap gap-2">
+              <div className="min-w-[220px] flex-1">
+                <label htmlFor={searchInputId} className="sr-only">
+                  Search books by title, author, or ISBN
+                </label>
+                <input
+                  id={searchInputId}
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search title, author, series, or ISBN (e.g. Dog Man, Harry Potter)..."
+                  className="w-full rounded-xl px-4 py-2.5 text-sm outline-none"
+                  style={{
+                    backgroundColor: 'var(--bg-surface-elevated)',
+                    color: 'var(--text-primary)',
+                    border: '1px solid var(--border-color)',
+                  }}
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={searching || !query.trim()}
+                className="inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-xs font-extrabold transition disabled:opacity-60 sm:text-sm"
+                style={{
+                  backgroundColor: 'var(--accent-primary)',
+                  color: 'var(--accent-contrast)',
+                }}
+              >
+                <Search className="h-4 w-4" />
+                {searching ? 'Searching...' : 'Search'}
+              </button>
+            </form>
+
+            <div
+              className="mobile-tablet-only border-t pt-4"
+              style={{ borderColor: 'var(--border-color)' }}
+              data-testid="barcode-scanner-container"
+            >
+              <BarcodeScanner onIsbnDetected={handleIsbnDetected} />
+            </div>
+          </>
+        )}
       </section>
 
       {showManualForm && (
@@ -801,6 +830,40 @@ export function ScanAndAddView({ onBookAdded }: ScanAndAddViewProps) {
           onSaved={handleManualSaved}
           onCancel={() => setShowManualForm(false)}
         />
+      )}
+
+      {!showManualForm && !hasSearched && !searching && !searchError && (
+        <div className="theme-surface flex flex-col items-center gap-3 p-6 text-center sm:p-8">
+          <BookOpen className="h-8 w-8" style={{ color: 'var(--accent-primary)' }} />
+          <p className="text-sm font-extrabold sm:text-base">
+            Check if you already own a book before adding it
+          </p>
+          <p className="max-w-lg text-xs sm:text-sm" style={{ color: 'var(--text-secondary)' }}>
+            Search Open Library &amp; Google Books by title, series, author, or ISBN. Already-owned books and translations are flagged automatically.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            <span className="text-xs font-bold" style={{ color: 'var(--text-secondary)' }}>
+              Try:
+            </span>
+            {['Dog Man', 'Harry Potter', 'Diary of a Wimpy Kid'].map((sample) => (
+              <button
+                key={sample}
+                type="button"
+                onClick={() => {
+                  setQuery(sample);
+                  void runSearch(sample, false);
+                }}
+                className="rounded-full px-3 py-1 text-xs font-bold transition hover:opacity-85"
+                style={{
+                  backgroundColor: 'var(--badge-bg)',
+                  color: 'var(--badge-text)',
+                }}
+              >
+                {sample}
+              </button>
+            ))}
+          </div>
+        </div>
       )}
 
       {warnings.length > 0 && (
@@ -930,17 +993,40 @@ export function ScanAndAddView({ onBookAdded }: ScanAndAddViewProps) {
                           </span>
                         )}
                         {candidate.seriesName && (
-                          <span
-                            className="rounded-full px-2 py-0.5 font-semibold"
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setQuery(candidate.seriesName!);
+                              void runSearch(candidate.seriesName!, false);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-bold transition hover:opacity-85"
                             style={{
-                              backgroundColor: 'var(--bg-surface-elevated)',
-                              color: 'var(--text-secondary)',
+                              backgroundColor: 'var(--badge-bg)',
+                              color: 'var(--badge-text)',
                             }}
                           >
-                            {candidate.seriesName}
-                            {candidate.seriesNumber != null ? ` #${candidate.seriesNumber}` : ''}
-                          </span>
+                            See {candidate.seriesName} series
+                          </button>
                         )}
+                        {candidate.authors[0] &&
+                          candidate.authors[0].trim().toLowerCase() !== 'unknown author' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const author = candidate.authors[0].trim();
+                                setQuery(author);
+                                void runSearch(author, false);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold transition hover:opacity-85"
+                              style={{
+                                backgroundColor: 'var(--bg-surface-elevated)',
+                                color: 'var(--text-secondary)',
+                                border: '1px solid var(--border-color)',
+                              }}
+                            >
+                              More by {candidate.authors[0].trim()}
+                            </button>
+                          )}
                       </div>
 
                       {dup.status !== 'none' && (

@@ -545,4 +545,46 @@ describe('ScanAndAddView, BarcodeScanner, and ManualBookForm', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
   });
+
+  it('provides one-tap See series and More by author buttons on search results', async () => {
+    mockedApi.searchBooks
+      .mockResolvedValueOnce({
+        results: [
+          makeCandidate({
+            title: 'Dog Man: Fetch-22',
+            authors: ['Dav Pilkey'],
+            seriesName: 'Dog Man',
+            coverUrl: 'https://covers.openlibrary.org/b/id/10080180-M.jpg?default=false',
+          }),
+        ],
+        warnings: [],
+      })
+      .mockResolvedValueOnce({
+        results: [
+          makeCandidate({
+            title: 'Dog Man',
+            authors: ['Dav Pilkey'],
+          }),
+          makeCandidate({
+            title: 'Dog Man: Fetch-22',
+            authors: ['Dav Pilkey'],
+          }),
+        ],
+        warnings: [],
+      });
+
+    render(<ScanAndAddView />);
+
+    const searchInput = screen.getByLabelText(/search books/i);
+    fireEvent.change(searchInput, { target: { value: 'Dogman' } });
+    fireEvent.submit(searchInput.closest('form')!);
+
+    const seeSeriesBtn = await screen.findByRole('button', { name: /see dog man series/i });
+    expect(screen.getByRole('button', { name: /more by dav pilkey/i })).toBeInTheDocument();
+
+    fireEvent.click(seeSeriesBtn);
+    await waitFor(() => {
+      expect(mockedApi.searchBooks).toHaveBeenCalledWith('kid-1', 'Dog Man');
+    });
+  });
 });

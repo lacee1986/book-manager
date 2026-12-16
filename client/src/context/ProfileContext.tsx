@@ -10,6 +10,48 @@ import {
 } from 'react';
 import type { Profile, ThemeId } from '@family-bookshelf/shared';
 import { api } from '../lib/api';
+import { THEMES } from '../themes/themes';
+
+const ACTIVE_PROFILE_STORAGE_KEY = 'family-bookshelf:activeProfileId';
+
+function readStoredProfileId(): string | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(ACTIVE_PROFILE_STORAGE_KEY);
+    return raw && raw.trim() ? raw.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredProfileId(profileId: string): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(ACTIVE_PROFILE_STORAGE_KEY, profileId);
+    }
+  } catch {
+    // Ignore storage quota or private browsing errors
+  }
+}
+
+function clearStoredProfileId(): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(ACTIVE_PROFILE_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function syncThemeColorMeta(themeId: ThemeId): void {
+  if (typeof document === 'undefined') return;
+  const theme = THEMES[themeId] ?? THEMES.space;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) {
+    meta.setAttribute('content', theme.previewColors.surface);
+  }
+}
 
 export interface ProfileContextValue {
   profiles: Profile[];
@@ -44,12 +86,19 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     setProfiles(nextProfiles);
     setHasPin(nextHasPin);
     setActiveProfile((current) => {
-      if (!current) {
+      const targetId = current?.id ?? readStoredProfileId();
+      if (!targetId) {
         activeProfileIdRef.current = null;
         return null;
       }
-      const matched = nextProfiles.find((p) => p.id === current.id) ?? null;
+      const matched = nextProfiles.find((p) => p.id === targetId) ?? null;
       activeProfileIdRef.current = matched?.id ?? null;
+      if (!matched) {
+        clearStoredProfileId();
+      } else {
+        document.documentElement.dataset.theme = matched.themeId;
+        syncThemeColorMeta(matched.themeId);
+      }
       return matched;
     });
     return nextProfiles;
@@ -78,6 +127,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (activeProfile) {
       document.documentElement.dataset.theme = activeProfile.themeId;
+      syncThemeColorMeta(activeProfile.themeId);
     }
   }, [activeProfile]);
 
@@ -89,7 +139,9 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
           : profileOrId;
       if (!target) return;
       activeProfileIdRef.current = target.id;
+      writeStoredProfileId(target.id);
       document.documentElement.dataset.theme = target.themeId;
+      syncThemeColorMeta(target.themeId);
       setActiveProfile(target);
     },
     [profiles]
@@ -103,6 +155,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       const previousTheme = activeProfile.themeId;
       const optimisticProfile: Profile = { ...activeProfile, themeId };
       document.documentElement.dataset.theme = themeId;
+      syncThemeColorMeta(themeId);
       setActiveProfile(optimisticProfile);
       setProfiles((prev) => prev.map((p) => (p.id === targetId ? optimisticProfile : p)));
 
@@ -111,6 +164,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         setProfiles((prev) => prev.map((p) => (p.id === saved.id ? saved : p)));
         if (activeProfileIdRef.current === targetId && themeRequestRef.current === reqId) {
           document.documentElement.dataset.theme = saved.themeId;
+          syncThemeColorMeta(saved.themeId);
           setActiveProfile(saved);
         }
       } catch (err) {
@@ -119,6 +173,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         );
         if (activeProfileIdRef.current === targetId && themeRequestRef.current === reqId) {
           document.documentElement.dataset.theme = previousTheme;
+          syncThemeColorMeta(previousTheme);
           setActiveProfile((current) =>
             current && current.id === targetId ? { ...current, themeId: previousTheme } : current
           );
@@ -131,6 +186,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
 
   const logoutToPicker = useCallback(() => {
     activeProfileIdRef.current = null;
+    clearStoredProfileId();
     setActiveProfile(null);
   }, []);
 

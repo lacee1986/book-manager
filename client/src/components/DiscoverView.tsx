@@ -340,13 +340,13 @@ function CoverZoomModal({
           <div className="flex min-w-0 flex-1 flex-col justify-between gap-4">
             <div className="space-y-2 pr-6">
               <span
-                className="inline-block rounded-full px-2.5 py-0.5 text-xs font-bold"
+                className="inline-flex max-w-full items-center rounded-lg px-2.5 py-1 text-[11px] font-bold leading-snug"
                 style={{
                   backgroundColor: 'var(--badge-bg)',
                   color: 'var(--badge-text)',
                 }}
               >
-                {target.reason}
+                <span className="truncate">{target.reason}</span>
               </span>
               <h2 id={titleId} className="font-display text-xl font-bold leading-snug">
                 {target.title}
@@ -1111,13 +1111,13 @@ export function DiscoverView({ onWishlistAdded, refreshSignal }: DiscoverViewPro
                           <div className="flex min-w-0 flex-1 flex-col justify-between gap-3">
                             <div className="space-y-1.5">
                               <span
-                                className="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-extrabold"
+                                className="inline-flex max-w-full items-center rounded-lg px-2.5 py-1 text-[11px] font-bold leading-snug"
                                 style={{
                                   backgroundColor: 'var(--badge-bg)',
                                   color: 'var(--badge-text)',
                                 }}
                               >
-                                {item.reason}
+                                <span className="truncate">{item.reason}</span>
                               </span>
 
                               <h3 className="text-base font-extrabold leading-snug">{item.title}</h3>

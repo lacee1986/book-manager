@@ -68,6 +68,9 @@ function mergeSubjects(a: string[], b: string[]): string[] {
 }
 
 function candidatesMatch(a: BookCandidate, b: BookCandidate): boolean {
+  if (a.workKey && b.workKey && a.workKey !== b.workKey) {
+    return false;
+  }
   if (a.isbn13 && b.isbn13 && a.isbn13 === b.isbn13) {
     return true;
   }

@@ -5,6 +5,7 @@ import type { Profile, ProfileRole, ThemeId } from '@family-bookshelf/shared';
 import { useProfile } from '../context/ProfileContext';
 import { api } from '../lib/api';
 import { THEME_LIST } from '../themes/themes';
+import { AppLogo } from './AppLogo';
 import { AVATARS, Avatar } from './Avatar';
 
 interface ProfileDraft {
@@ -232,13 +233,16 @@ export function OnboardingAndPicker() {
     return (
       <div className="theme-canvas min-h-screen px-4 py-10 sm:px-8">
         <div className="mx-auto max-w-4xl">
-          <div className="mb-8">
-            <h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">
-              Who&apos;s reading today?
-            </h1>
-            <p className="mt-1.5 text-sm sm:text-base" style={{ color: 'var(--text-secondary)' }}>
-              Pick a profile to open your bookshelf.
-            </p>
+          <div className="mb-8 flex items-center gap-3.5">
+            <AppLogo size={42} className="shrink-0 drop-shadow-sm" />
+            <div>
+              <h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">
+                Who&apos;s reading today?
+              </h1>
+              <p className="mt-1 text-sm sm:text-base" style={{ color: 'var(--text-secondary)' }}>
+                Pick a profile to open your bookshelf.
+              </p>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -390,13 +394,16 @@ export function OnboardingAndPicker() {
         transition={{ duration: 0.25 }}
         className="mx-auto max-w-3xl"
       >
-        <div className="mb-6">
-          <h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">
-            Welcome to Family Bookshelf
-          </h1>
-          <p className="mt-2 text-sm sm:text-base" style={{ color: 'var(--text-secondary)' }}>
-            Set up your first parent shelf, optionally add a reader, and choose a look for each person.
-          </p>
+        <div className="mb-6 flex items-center gap-3.5">
+          <AppLogo size={44} className="shrink-0 drop-shadow-sm" />
+          <div>
+            <h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">
+              Welcome to Family Bookshelf
+            </h1>
+            <p className="mt-1 text-sm sm:text-base" style={{ color: 'var(--text-secondary)' }}>
+              Set up your first parent shelf, optionally add a reader, and choose a look for each person.
+            </p>
+          </div>
         </div>
 
         <form onSubmit={handleOnboardingSubmit} className="theme-surface space-y-6 p-6 sm:p-8">

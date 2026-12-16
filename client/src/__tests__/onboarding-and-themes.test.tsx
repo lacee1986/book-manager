@@ -34,9 +34,35 @@ function mockMatchMedia(matches = false) {
   });
 }
 
+function installMemoryStorage(): void {
+  const store = new Map<string, string>();
+  const memoryStorage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      store.set(key, String(value));
+    },
+    removeItem: (key: string) => {
+      store.delete(key);
+    },
+    clear: () => {
+      store.clear();
+    },
+    key: (index: number) => Array.from(store.keys())[index] ?? null,
+    get length() {
+      return store.size;
+    },
+  };
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    writable: true,
+    value: memoryStorage,
+  });
+}
+
 describe('Onboarding, Profile Picker, and 4 Themes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    installMemoryStorage();
     document.documentElement.dataset.theme = '';
     mockMatchMedia(false);
     mockedApi.getPinStatus.mockResolvedValue({ hasPin: false });
@@ -361,5 +387,36 @@ describe('Onboarding, Profile Picker, and 4 Themes', () => {
 
     expect(await screen.findByRole('button', { name: /^shelf$/i })).toBeInTheDocument();
     expect(mockedApi.createProfile).toHaveBeenCalledTimes(1);
+  });
+
+  it('persists active profile across page reload and clears it when switching profiles', async () => {
+    const profile: Profile = {
+      id: 'p2',
+      name: 'Zorka',
+      avatarId: 'astronaut',
+      role: 'kid',
+      themeId: 'forest',
+      readingLanguages: ['en'],
+      createdAt: '2026-12-15T10:01:00.000Z',
+    };
+    mockedApi.getProfiles.mockResolvedValue({ profiles: [profile] });
+
+    const firstRender = render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: /zorka/i }));
+    await screen.findByRole('button', { name: /^shelf$/i });
+    expect(window.localStorage.getItem('family-bookshelf:activeProfileId')).toBe('p2');
+    firstRender.unmount();
+
+    // Re-mounting (simulating refresh) restores Zorka straight to Shelf without picker
+    const secondRender = render(<App />);
+    expect(await screen.findByRole('button', { name: /^shelf$/i })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /who's reading/i })).not.toBeInTheDocument();
+    expect(document.documentElement.dataset.theme).toBe('forest');
+
+    // Switching profile clears persisted ID and returns to picker
+    fireEvent.click(screen.getByRole('button', { name: /switch profile/i }));
+    expect(await screen.findByRole('heading', { name: /who's reading/i })).toBeInTheDocument();
+    expect(window.localStorage.getItem('family-bookshelf:activeProfileId')).toBeNull();
+    secondRender.unmount();
   });
 });

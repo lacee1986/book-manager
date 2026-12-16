@@ -3,7 +3,7 @@ import { extractUniqueStrings, normalizeLanguageCode } from './normalize.js';
 
 const DEFAULT_TIMEOUT_MS = 6000;
 const SEARCH_FIELDS =
-  'key,title,author_name,isbn,language,cover_i,cover_edition_key,first_publish_year,subject';
+  'key,title,subtitle,author_name,isbn,language,cover_i,cover_edition_key,first_publish_year,subject';
 
 export interface RecentWorkCandidate extends BookCandidate {
   publishedDate?: string | null;
@@ -12,6 +12,7 @@ export interface RecentWorkCandidate extends BookCandidate {
 interface OpenLibraryDoc {
   key?: unknown;
   title?: unknown;
+  subtitle?: unknown;
   author_name?: unknown;
   isbn?: unknown;
   language?: unknown;
@@ -191,6 +192,25 @@ function extractPublishedDate(doc: OpenLibraryDoc, publishedYear: number | null)
   return publishedYear !== null ? String(publishedYear) : null;
 }
 
+function buildTitleAndSeries(
+  rawTitle: string,
+  rawSubtitle: unknown
+): { title: string; seriesName: string | null } {
+  const baseTitle = rawTitle.trim();
+  const subtitle = typeof rawSubtitle === 'string' ? rawSubtitle.trim() : '';
+  if (!subtitle) {
+    return { title: baseTitle, seriesName: null };
+  }
+
+  const baseNorm = normalizeText(baseTitle);
+  const subNorm = normalizeText(subtitle);
+  const fullTitle = subNorm && !baseNorm.includes(subNorm) ? `${baseTitle}: ${subtitle}` : baseTitle;
+  const wordCount = baseTitle.split(/\s+/).filter(Boolean).length;
+  const seriesName = baseTitle.length <= 40 && wordCount <= 5 ? baseTitle : null;
+
+  return { title: fullTitle, seriesName };
+}
+
 function mapDocToCandidate(
   doc: OpenLibraryDoc,
   opts?: { pinnedIsbn13?: string; strictSingleLanguage?: boolean }
@@ -199,6 +219,7 @@ function mapDocToCandidate(
     return null;
   }
 
+  const { title, seriesName } = buildTitleAndSeries(doc.title, doc.subtitle);
   const { isbn13, isbn10 } = extractIsbns(doc.isbn, opts?.pinnedIsbn13);
   const publishedYear =
     typeof doc.first_publish_year === 'number' && Number.isInteger(doc.first_publish_year)
@@ -207,13 +228,13 @@ function mapDocToCandidate(
 
   return {
     source: 'open_library',
-    title: doc.title.trim(),
+    title,
     authors: extractUniqueStrings(doc.author_name),
     isbn13,
     isbn10,
     workKey: normalizeWorkKey(doc.key),
     language: extractLanguage(doc.language, Boolean(opts?.strictSingleLanguage)),
-    seriesName: null,
+    seriesName,
     seriesNumber: null,
     coverUrl: extractCoverUrl(doc.cover_i, doc.cover_edition_key),
     description: null,
@@ -312,8 +333,36 @@ function mapSearchDocs(
   return candidates;
 }
 
+function findSpacedSeriesQuery(trimmed: string, candidates: BookCandidate[]): string | null {
+  if (/\s/.test(trimmed) || trimmed.length < 4) {
+    return null;
+  }
+  const compactQuery = normalizeText(trimmed).replace(/\s+/g, '');
+  if (!compactQuery) {
+    return null;
+  }
+
+  for (const candidate of candidates) {
+    const probes = [candidate.seriesName, candidate.title].filter(
+      (value): value is string => Boolean(value && /\s/.test(value))
+    );
+    for (const rawProbe of probes) {
+      const colonIdx = rawProbe.indexOf(':');
+      const head = colonIdx > 0 ? rawProbe.slice(0, colonIdx).trim() : rawProbe.trim();
+      const headCompact = normalizeText(head).replace(/\s+/g, '');
+      if (headCompact && headCompact === compactQuery && /\s/.test(head)) {
+        return head;
+      }
+    }
+  }
+
+  return null;
+}
+
 /**
  * Searches Open Library by query text and normalizes results to BookCandidate items.
+ * Expands compound single-word queries (e.g. "Dogman" -> "Dog Man") when results reveal
+ * a spaced series name so full series volumes are surfaced together.
  */
 export async function searchOpenLibrary(
   query: string,
@@ -326,7 +375,33 @@ export async function searchOpenLibrary(
 
   const url = `https://openlibrary.org/search.json?q=${encodeURIComponent(trimmed)}&limit=20&fields=${SEARCH_FIELDS}`;
   const data = await fetchOpenLibraryJson<OpenLibrarySearchResponse>(url, opts);
-  return mapSearchDocs(data.docs, { strictSingleLanguage: true });
+  const primary = mapSearchDocs(data.docs, { strictSingleLanguage: true });
+
+  const spacedQuery = findSpacedSeriesQuery(trimmed, primary);
+  if (!spacedQuery) {
+    return primary;
+  }
+
+  try {
+    const expandedUrl = `https://openlibrary.org/search.json?q=${encodeURIComponent(spacedQuery)}&limit=20&fields=${SEARCH_FIELDS}`;
+    const expandedData = await fetchOpenLibraryJson<OpenLibrarySearchResponse>(expandedUrl, opts);
+    const expanded = mapSearchDocs(expandedData.docs, { strictSingleLanguage: true });
+    if (expanded.length === 0) {
+      return primary;
+    }
+
+    const seenKeys = new Set<string>();
+    const combined: BookCandidate[] = [];
+    for (const item of [...expanded, ...primary]) {
+      const dedupeKey = item.workKey ?? `${normalizeText(item.title)}|${item.isbn13 ?? ''}`;
+      if (seenKeys.has(dedupeKey)) continue;
+      seenKeys.add(dedupeKey);
+      combined.push(item);
+    }
+    return combined;
+  } catch {
+    return primary;
+  }
 }
 
 /**

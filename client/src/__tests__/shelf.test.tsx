@@ -312,6 +312,7 @@ describe('IllustratedShelf, BookCoverCard, and BookDetailModal', () => {
         notes: 'Loved the ending!',
       });
     });
+    expect(onClose).toHaveBeenCalledTimes(1);
 
     // Replace cover photo
     const file = new File(['fake-png'], 'cover.png', { type: 'image/png' });
