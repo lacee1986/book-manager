@@ -6,9 +6,12 @@ import {
   Check,
   CopyPlus,
   Heart,
+  Loader2,
   Plus,
   Search,
   Users,
+  X,
+  ZoomIn,
 } from 'lucide-react';
 import {
   languageDisplayName,
@@ -105,25 +108,103 @@ function DuplicateBadge({ duplicate }: { duplicate: DuplicateInfo }) {
   );
 }
 
-function CandidateCover({ title, coverUrl }: { title: string; coverUrl: string | null }) {
+function CandidateCover({
+  title,
+  coverUrl,
+  onZoom,
+}: {
+  title: string;
+  coverUrl: string | null;
+  onZoom?: () => void;
+}) {
   const fastSrc = toFastCoverUrl(coverUrl);
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     setFailed(false);
+    setLoaded(false);
+  }, [fastSrc]);
+
+  useEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete) {
+      if (el.naturalWidth > 1 && el.naturalHeight > 1) {
+        setLoaded(true);
+      } else if (el.naturalWidth === 1 || el.naturalHeight === 1) {
+        setFailed(true);
+      }
+    }
   }, [fastSrc]);
 
   if (fastSrc && !failed) {
-    return (
-      <img
-        src={fastSrc}
-        alt={`${title} cover`}
-        onError={() => setFailed(true)}
-        loading="lazy"
-        decoding="async"
-        className="h-32 w-22 shrink-0 rounded-lg object-cover shadow-sm"
-      />
+    const visual = (
+      <div
+        className="relative h-32 w-22 shrink-0 overflow-hidden rounded-r-lg rounded-l-sm shadow-sm"
+        style={{
+          backgroundColor: 'var(--bg-surface-elevated)',
+          border: '1px solid var(--border-color)',
+        }}
+      >
+        {!loaded && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 flex items-center justify-center"
+            style={{ color: 'var(--accent-primary)' }}
+          >
+            <Loader2 data-testid="cover-loading-spinner" className="h-5 w-5 animate-spin opacity-80" />
+          </div>
+        )}
+        <img
+          ref={imgRef}
+          src={fastSrc}
+          alt={`${title} cover`}
+          onError={() => setFailed(true)}
+          onLoad={(e) => {
+            if (e.currentTarget.naturalWidth <= 1 || e.currentTarget.naturalHeight <= 1) {
+              setFailed(true);
+            } else {
+              setLoaded(true);
+            }
+          }}
+          loading="lazy"
+          decoding="async"
+          className={`h-full w-full object-cover transition-all duration-200 group-hover/cover:scale-[1.03] ${
+            loaded ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+      </div>
     );
+
+    if (onZoom) {
+      return (
+        <button
+          type="button"
+          onClick={onZoom}
+          aria-label={`Zoom cover for ${title}`}
+          className="group/cover relative h-32 w-22 shrink-0 cursor-zoom-in rounded-r-lg rounded-l-sm focus:outline-none focus-visible:ring-2"
+        >
+          {visual}
+          {loaded && (
+            <div className="book-spine-overlay pointer-events-none absolute inset-0 rounded-r-lg rounded-l-sm" aria-hidden="true" />
+          )}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded-full opacity-85 shadow-sm transition group-hover/cover:opacity-100"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              color: 'var(--text-primary)',
+              border: '1px solid var(--border-color)',
+            }}
+          >
+            <ZoomIn className="h-3.5 w-3.5" />
+          </span>
+        </button>
+      );
+    }
+
+    return visual;
   }
 
   return (
@@ -138,6 +219,268 @@ function CandidateCover({ title, coverUrl }: { title: string; coverUrl: string |
     >
       <BookOpen className="h-4 w-4 opacity-70" />
       <span className="line-clamp-3 text-[11px] font-extrabold leading-tight">{title}</span>
+    </div>
+  );
+}
+
+function SearchCoverZoomModal({
+  candidate,
+  isBusy,
+  anyBusy,
+  onClose,
+  onAddToShelf,
+  onAddAnotherCopy,
+  onAddToWishlist,
+  onGotIt,
+}: {
+  candidate: AnnotatedBookCandidate | null;
+  isBusy: boolean;
+  anyBusy: boolean;
+  onClose: () => void;
+  onAddToShelf: () => void;
+  onAddAnotherCopy: () => void;
+  onAddToWishlist: () => void;
+  onGotIt: () => void;
+}) {
+  const titleId = useId();
+  const [highResFailed, setHighResFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+
+  const displaySrc = candidate?.coverUrl
+    ? toFastCoverUrl(candidate.coverUrl, { highRes: !highResFailed })
+    : null;
+
+  useEffect(() => {
+    setHighResFailed(false);
+    setLoaded(false);
+  }, [candidate?.coverUrl]);
+
+  useEffect(() => {
+    setLoaded(false);
+  }, [displaySrc]);
+
+  useEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 1 && el.naturalHeight > 1) {
+      setLoaded(true);
+    }
+  }, [displaySrc]);
+
+  useEffect(() => {
+    if (!candidate) return;
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [candidate, onClose]);
+
+  if (!candidate || !displaySrc) {
+    return null;
+  }
+
+  const dup = candidate.duplicate;
+  const isOwned = dup.status === 'owned';
+  const isWishlist = dup.status === 'wishlist';
+  const authorsText =
+    candidate.authors.length > 0 ? candidate.authors.join(', ') : 'Unknown Author';
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        onClick={(e) => e.stopPropagation()}
+        className="theme-surface relative max-h-[90vh] w-full max-w-lg overflow-y-auto p-5 sm:p-6"
+      >
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close cover zoom"
+          className="absolute right-4 top-4 rounded-xl p-2 transition"
+          style={{
+            backgroundColor: 'var(--bg-surface-elevated)',
+            color: 'var(--text-primary)',
+            border: '1px solid var(--border-color)',
+          }}
+        >
+          <X className="h-4 w-4" />
+        </button>
+
+        <div className="flex flex-col items-center gap-5 pt-2 sm:flex-row sm:items-start">
+          <div
+            className="relative aspect-[2/3] w-52 shrink-0 overflow-hidden rounded-r-xl rounded-l-sm shadow-lg sm:w-56"
+            style={{
+              backgroundColor: 'var(--bg-surface-elevated)',
+              border: 'var(--border-width) solid var(--border-color)',
+            }}
+          >
+            {!loaded && (
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 flex items-center justify-center"
+                style={{ color: 'var(--accent-primary)' }}
+              >
+                <Loader2 className="h-6 w-6 animate-spin opacity-80" />
+              </div>
+            )}
+            <img
+              ref={imgRef}
+              src={displaySrc}
+              alt={`${candidate.title} large cover`}
+              onLoad={(e) => {
+                if (e.currentTarget.naturalWidth > 1 && e.currentTarget.naturalHeight > 1) {
+                  setLoaded(true);
+                } else if (!highResFailed) {
+                  setHighResFailed(true);
+                }
+              }}
+              onError={() => {
+                if (!highResFailed) {
+                  setHighResFailed(true);
+                }
+              }}
+              className={`h-full w-full object-cover transition-opacity duration-200 ${
+                loaded ? 'opacity-100' : 'opacity-0'
+              }`}
+            />
+            {loaded && (
+              <div className="book-spine-overlay pointer-events-none absolute inset-0" aria-hidden="true" />
+            )}
+          </div>
+
+          <div className="flex min-w-0 flex-1 flex-col justify-between gap-4">
+            <div className="space-y-2 pr-6">
+              {dup.status !== 'none' && <DuplicateBadge duplicate={dup} />}
+              <h2 id={titleId} className="font-display text-xl font-bold leading-snug">
+                {candidate.title}
+              </h2>
+              <p className="text-sm font-medium" style={{ color: 'var(--text-secondary)' }}>
+                {authorsText}
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+                {candidate.language && (
+                  <span
+                    className="rounded-full px-2.5 py-0.5 font-semibold"
+                    style={{
+                      backgroundColor: 'var(--bg-surface-elevated)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    {languageDisplayName(candidate.language)}
+                  </span>
+                )}
+                {candidate.publishedYear && (
+                  <span
+                    className="rounded-full px-2.5 py-0.5 font-semibold"
+                    style={{
+                      backgroundColor: 'var(--bg-surface-elevated)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    {candidate.publishedYear}
+                  </span>
+                )}
+                {candidate.seriesName && (
+                  <span
+                    className="rounded-full px-2.5 py-0.5 font-semibold"
+                    style={{
+                      backgroundColor: 'var(--bg-surface-elevated)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    {candidate.seriesName}
+                    {candidate.seriesNumber != null ? ` #${candidate.seriesNumber}` : ''}
+                  </span>
+                )}
+              </div>
+
+              {candidate.description && (
+                <p
+                  className="line-clamp-4 pt-1 text-xs leading-relaxed"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  {candidate.description}
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {isWishlist ? (
+                <button
+                  type="button"
+                  disabled={anyBusy}
+                  onClick={onGotIt}
+                  className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold transition disabled:opacity-60"
+                  style={{
+                    backgroundColor: 'var(--accent-primary)',
+                    color: 'var(--accent-contrast)',
+                  }}
+                >
+                  <Check className="h-3.5 w-3.5" />
+                  {isBusy ? 'Moving...' : 'Got it!'}
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={isOwned || anyBusy}
+                    onClick={onAddToShelf}
+                    className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold transition disabled:cursor-not-allowed disabled:opacity-50"
+                    style={{
+                      backgroundColor: 'var(--accent-primary)',
+                      color: 'var(--accent-contrast)',
+                    }}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {isBusy ? 'Adding...' : 'Add to Shelf'}
+                  </button>
+
+                  {isOwned ? (
+                    <button
+                      type="button"
+                      disabled={anyBusy}
+                      onClick={onAddAnotherCopy}
+                      className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition disabled:opacity-60"
+                      style={{
+                        backgroundColor: 'var(--bg-surface-elevated)',
+                        color: 'var(--text-primary)',
+                        border: '1px solid var(--border-color)',
+                      }}
+                    >
+                      <CopyPlus className="h-3.5 w-3.5" />
+                      Add another copy
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={anyBusy}
+                      onClick={onAddToWishlist}
+                      className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition disabled:opacity-60"
+                      style={{
+                        backgroundColor: 'var(--bg-surface-elevated)',
+                        color: 'var(--text-primary)',
+                        border: '1px solid var(--border-color)',
+                      }}
+                    >
+                      <Heart className="h-3.5 w-3.5" />
+                      Add to Wishlist
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -185,6 +528,7 @@ export function ScanAndAddView({ onBookAdded }: ScanAndAddViewProps) {
   const [showManualForm, setShowManualForm] = useState(false);
   const [lastIsbn, setLastIsbn] = useState('');
   const [celebrationMessage, setCelebrationMessage] = useState<string | null>(null);
+  const [zoomIndex, setZoomIndex] = useState<number | null>(null);
 
   const requestCounterRef = useRef(0);
   const onBookAddedRef = useRef(onBookAdded);
@@ -204,6 +548,7 @@ export function ScanAndAddView({ onBookAdded }: ScanAndAddViewProps) {
     setActionError(null);
     setShowManualForm(false);
     setCelebrationMessage(null);
+    setZoomIndex(null);
   }, [profileId]);
 
   const runSearch = useCallback(
@@ -216,6 +561,7 @@ export function ScanAndAddView({ onBookAdded }: ScanAndAddViewProps) {
       setSearching(true);
       setSearchError(null);
       setActionError(null);
+      setZoomIndex(null);
       setHasSearched(true);
 
       const normalizedIsbn = normalizeIsbn(trimmed);
@@ -542,7 +888,11 @@ export function ScanAndAddView({ onBookAdded }: ScanAndAddViewProps) {
                   data-testid={`candidate-card-${idx}`}
                   className="theme-surface flex gap-4 p-4"
                 >
-                  <CandidateCover title={candidate.title} coverUrl={candidate.coverUrl} />
+                  <CandidateCover
+                    title={candidate.title}
+                    coverUrl={candidate.coverUrl}
+                    onZoom={candidate.coverUrl ? () => setZoomIndex(idx) : undefined}
+                  />
 
                   <div className="flex min-w-0 flex-1 flex-col justify-between gap-3">
                     <div className="space-y-1.5">
@@ -672,6 +1022,25 @@ export function ScanAndAddView({ onBookAdded }: ScanAndAddViewProps) {
           </div>
         </section>
       )}
+
+      <SearchCoverZoomModal
+        candidate={zoomIndex !== null ? (results[zoomIndex] ?? null) : null}
+        isBusy={zoomIndex !== null && busyIndex === zoomIndex}
+        anyBusy={busyIndex !== null}
+        onClose={() => setZoomIndex(null)}
+        onAddToShelf={() => {
+          if (zoomIndex !== null) void handleAddCandidate(zoomIndex, 'owned', false);
+        }}
+        onAddAnotherCopy={() => {
+          if (zoomIndex !== null) void handleAddCandidate(zoomIndex, 'owned', true);
+        }}
+        onAddToWishlist={() => {
+          if (zoomIndex !== null) void handleAddCandidate(zoomIndex, 'wishlist', false);
+        }}
+        onGotIt={() => {
+          if (zoomIndex !== null) void handleGotIt(zoomIndex);
+        }}
+      />
 
       {celebrationMessage && (
         <CelebrationPop

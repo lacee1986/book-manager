@@ -1,5 +1,5 @@
-import { useEffect, useId, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Camera, Star, Trash2, X } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Camera, Loader2, Star, Trash2, X } from 'lucide-react';
 import { languageDisplayName, type Book, type ReadingStatus } from '@family-bookshelf/shared';
 import { api } from '../lib/api';
 import { toFastCoverUrl } from '../lib/covers';
@@ -33,6 +33,8 @@ export function BookDetailModal({ book, onClose, onUpdated, onDeleted }: BookDet
   const [seriesNumber, setSeriesNumber] = useState('');
   const [notes, setNotes] = useState('');
   const [imgFailed, setImgFailed] = useState(false);
+  const [imgLoaded, setImgLoaded] = useState(false);
+  const coverImgRef = useRef<HTMLImageElement | null>(null);
 
   const [busyAction, setBusyAction] = useState<'status' | 'rating' | 'details' | 'cover' | 'delete' | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -65,13 +67,27 @@ export function BookDetailModal({ book, onClose, onUpdated, onDeleted }: BookDet
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [book, onClose]);
 
+  const coverSrc = !book
+    ? null
+    : book.localCoverFilename?.trim()
+      ? resolveBookCoverUrl(book)
+      : (toFastCoverUrl(book.coverUrl, { highRes: true }) ?? resolveBookCoverUrl(book));
+
+  useEffect(() => {
+    setImgLoaded(false);
+  }, [coverSrc]);
+
+  useEffect(() => {
+    const el = coverImgRef.current;
+    if (el && el.complete && el.naturalWidth > 1 && el.naturalHeight > 1) {
+      setImgLoaded(true);
+    }
+  }, [coverSrc]);
+
   if (!book) {
     return null;
   }
 
-  const coverSrc = book.localCoverFilename?.trim()
-    ? resolveBookCoverUrl(book)
-    : (toFastCoverUrl(book.coverUrl, { highRes: true }) ?? resolveBookCoverUrl(book));
   const showCoverImage = Boolean(coverSrc) && !imgFailed;
   const authorsText = book.authors.length > 0 ? book.authors.join(', ') : 'Unknown Author';
 
@@ -219,12 +235,33 @@ export function BookDetailModal({ book, onClose, onUpdated, onDeleted }: BookDet
               }}
             >
               {showCoverImage ? (
-                <img
-                  src={coverSrc!}
-                  alt={`${book.title} cover`}
-                  onError={() => setImgFailed(true)}
-                  className="h-full w-full object-cover"
-                />
+                <div className="relative h-full w-full">
+                  {!imgLoaded && (
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0 flex items-center justify-center"
+                      style={{ color: 'var(--accent-primary)' }}
+                    >
+                      <Loader2 className="h-6 w-6 animate-spin opacity-80" />
+                    </div>
+                  )}
+                  <img
+                    ref={coverImgRef}
+                    src={coverSrc!}
+                    alt={`${book.title} cover`}
+                    onLoad={(e) => {
+                      if (e.currentTarget.naturalWidth <= 1 || e.currentTarget.naturalHeight <= 1) {
+                        setImgFailed(true);
+                      } else {
+                        setImgLoaded(true);
+                      }
+                    }}
+                    onError={() => setImgFailed(true)}
+                    className={`h-full w-full object-cover transition-opacity duration-200 ${
+                      imgLoaded ? 'opacity-100' : 'opacity-0'
+                    }`}
+                  />
+                </div>
               ) : (
                 <div className="flex h-full w-full flex-col justify-between p-4">
                   <span className="text-sm font-extrabold leading-snug">{book.title}</span>

@@ -499,4 +499,50 @@ describe('ScanAndAddView, BarcodeScanner, and ManualBookForm', () => {
     const manualIsbnInput = screen.getByLabelText(/isbn \(optional\)/i) as HTMLInputElement;
     expect(manualIsbnInput.value).toBe('');
   });
+
+  it('shows a loading spinner until search cover loads and opens high-res zoom modal on cover click', async () => {
+    mockedApi.searchBooks.mockResolvedValue({
+      results: [
+        makeCandidate({
+          title: 'Dog Man',
+          authors: ['Dav Pilkey'],
+          coverUrl: 'https://covers.openlibrary.org/b/id/812345-M.jpg?default=false',
+          description: 'Part dog, part man, all hero.',
+        }),
+      ],
+      warnings: [],
+    });
+
+    render(<ScanAndAddView />);
+
+    const searchInput = screen.getByLabelText(/search books/i);
+    fireEvent.change(searchInput, { target: { value: 'Dog Man' } });
+    fireEvent.submit(searchInput.closest('form')!);
+
+    expect(await screen.findByRole('heading', { name: 'Dog Man' })).toBeInTheDocument();
+
+    // Spinner is shown before image load finishes
+    expect(screen.getByTestId('cover-loading-spinner')).toBeInTheDocument();
+
+    const thumb = screen.getByRole('img', { name: /dog man cover/i });
+    Object.defineProperty(thumb, 'naturalWidth', { value: 120, configurable: true });
+    Object.defineProperty(thumb, 'naturalHeight', { value: 180, configurable: true });
+    fireEvent.load(thumb);
+
+    expect(screen.queryByTestId('cover-loading-spinner')).not.toBeInTheDocument();
+
+    // Clicking the cover opens the zoom modal with upgraded -L.jpg cover
+    fireEvent.click(screen.getByRole('button', { name: /zoom cover for dog man/i }));
+    const dialog = await screen.findByRole('dialog');
+    const largeCover = within(dialog).getByRole('img', { name: /dog man large cover/i });
+    expect(largeCover).toHaveAttribute(
+      'src',
+      `/api/covers/proxy?url=${encodeURIComponent('https://covers.openlibrary.org/b/id/812345-L.jpg?default=false')}`
+    );
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /close cover zoom/i }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+  });
 });

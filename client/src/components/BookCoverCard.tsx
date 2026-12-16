@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'motion/react';
-import { BookOpen } from 'lucide-react';
+import { BookOpen, Loader2 } from 'lucide-react';
 import type { Book, ReadingStatus } from '@family-bookshelf/shared';
 import { toFastCoverUrl } from '../lib/covers';
 
@@ -153,13 +153,23 @@ export function BookCoverCard({ book, onSelect, badge, footerAction, priority = 
               className="flex h-full flex-col items-center justify-center gap-2 rounded border p-2 text-center"
               style={{ borderColor: `${palette.border}55` }}
             >
-              <BookOpen className="h-6 w-6 opacity-80" style={{ color: palette.border }} />
-              <span
-                className="font-display text-sm font-extrabold tracking-widest opacity-85"
-                style={{ color: palette.border }}
-              >
-                {getBookMonogram(book.title)}
-              </span>
+              {showImage && !imgLoaded ? (
+                <Loader2
+                  data-testid="cover-loading-spinner"
+                  className="h-6 w-6 animate-spin opacity-85"
+                  style={{ color: palette.border }}
+                />
+              ) : (
+                <>
+                  <BookOpen className="h-6 w-6 opacity-80" style={{ color: palette.border }} />
+                  <span
+                    className="font-display text-sm font-extrabold tracking-widest opacity-85"
+                    style={{ color: palette.border }}
+                  >
+                    {getBookMonogram(book.title)}
+                  </span>
+                </>
+              )}
             </div>
           </div>
 

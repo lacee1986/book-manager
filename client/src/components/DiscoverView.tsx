@@ -5,6 +5,7 @@ import {
   Check,
   Heart,
   Layers,
+  Loader2,
   UserCheck,
   UserX,
   Users,
@@ -102,30 +103,67 @@ function BookThumb({
 }) {
   const fastSrc = toFastCoverUrl(coverUrl);
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     setFailed(false);
+    setLoaded(false);
   }, [fastSrc]);
 
+  useEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete) {
+      if (el.naturalWidth > 1 && el.naturalHeight > 1) {
+        setLoaded(true);
+      } else if (el.naturalWidth === 1 || el.naturalHeight === 1) {
+        setFailed(true);
+        onImageError?.();
+      }
+    }
+  }, [fastSrc, onImageError]);
+
   if (fastSrc && !failed) {
-    const img = (
-      <img
-        src={fastSrc}
-        alt={`${title} cover`}
-        onError={() => {
-          setFailed(true);
-          onImageError?.();
+    const coverVisual = (
+      <div
+        className="relative h-36 w-24 shrink-0 overflow-hidden rounded-r-lg rounded-l-sm shadow-md sm:h-40 sm:w-28"
+        style={{
+          backgroundColor: 'var(--bg-surface-elevated)',
+          border: '1px solid var(--border-color)',
         }}
-        onLoad={(e) => {
-          if (e.currentTarget.naturalWidth <= 1 || e.currentTarget.naturalHeight <= 1) {
+      >
+        {!loaded && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 flex items-center justify-center"
+            style={{ color: 'var(--accent-primary)' }}
+          >
+            <Loader2 data-testid="cover-loading-spinner" className="h-5 w-5 animate-spin opacity-80" />
+          </div>
+        )}
+        <img
+          ref={imgRef}
+          src={fastSrc}
+          alt={`${title} cover`}
+          onError={() => {
             setFailed(true);
             onImageError?.();
-          }
-        }}
-        loading="lazy"
-        decoding="async"
-        className="h-36 w-24 shrink-0 rounded-r-lg rounded-l-sm object-cover shadow-md transition-transform group-hover/cover:scale-[1.03] sm:h-40 sm:w-28"
-      />
+          }}
+          onLoad={(e) => {
+            if (e.currentTarget.naturalWidth <= 1 || e.currentTarget.naturalHeight <= 1) {
+              setFailed(true);
+              onImageError?.();
+            } else {
+              setLoaded(true);
+            }
+          }}
+          loading="lazy"
+          decoding="async"
+          className={`h-full w-full object-cover transition-all duration-200 group-hover/cover:scale-[1.03] ${
+            loaded ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+      </div>
     );
 
     if (onZoom) {
@@ -136,8 +174,10 @@ function BookThumb({
           aria-label={`Zoom cover for ${title}`}
           className="group/cover relative shrink-0 cursor-zoom-in rounded-r-lg rounded-l-sm focus:outline-none focus-visible:ring-2"
         >
-          {img}
-          <div className="book-spine-overlay pointer-events-none absolute inset-0 rounded-r-lg rounded-l-sm" aria-hidden="true" />
+          {coverVisual}
+          {loaded && (
+            <div className="book-spine-overlay pointer-events-none absolute inset-0 rounded-r-lg rounded-l-sm" aria-hidden="true" />
+          )}
           <span
             aria-hidden="true"
             className="pointer-events-none absolute bottom-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded-full opacity-85 shadow-sm transition group-hover/cover:opacity-100"
@@ -153,7 +193,7 @@ function BookThumb({
       );
     }
 
-    return <div className="relative shrink-0">{img}</div>;
+    return coverVisual;
   }
 
   return (
@@ -189,10 +229,30 @@ function CoverZoomModal({
 }) {
   const titleId = useId();
   const [highResFailed, setHighResFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+
+  const displaySrc = target
+    ? highResFailed
+      ? target.coverUrl
+      : upgradeCoverUrl(target.coverUrl)
+    : null;
 
   useEffect(() => {
     setHighResFailed(false);
+    setLoaded(false);
   }, [target?.coverUrl]);
+
+  useEffect(() => {
+    setLoaded(false);
+  }, [displaySrc]);
+
+  useEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 1 && el.naturalHeight > 1) {
+      setLoaded(true);
+    }
+  }, [displaySrc]);
 
   useEffect(() => {
     if (!target) return;
@@ -205,11 +265,9 @@ function CoverZoomModal({
     return () => window.removeEventListener('keydown', handleKey);
   }, [target, onClose]);
 
-  if (!target) {
+  if (!target || !displaySrc) {
     return null;
   }
-
-  const displaySrc = highResFailed ? target.coverUrl : upgradeCoverUrl(target.coverUrl);
 
   return (
     <div
@@ -239,20 +297,44 @@ function CoverZoomModal({
 
         <div className="flex flex-col items-center gap-5 pt-2 sm:flex-row sm:items-start">
           <div
-            className="relative w-52 shrink-0 overflow-hidden rounded-r-xl rounded-l-sm shadow-lg sm:w-56"
-            style={{ border: 'var(--border-width) solid var(--border-color)' }}
+            className="relative aspect-[2/3] w-52 shrink-0 overflow-hidden rounded-r-xl rounded-l-sm shadow-lg sm:w-56"
+            style={{
+              backgroundColor: 'var(--bg-surface-elevated)',
+              border: 'var(--border-width) solid var(--border-color)',
+            }}
           >
+            {!loaded && (
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 flex items-center justify-center"
+                style={{ color: 'var(--accent-primary)' }}
+              >
+                <Loader2 className="h-6 w-6 animate-spin opacity-80" />
+              </div>
+            )}
             <img
+              ref={imgRef}
               src={displaySrc}
               alt={`${target.title} large cover`}
+              onLoad={(e) => {
+                if (e.currentTarget.naturalWidth > 1 && e.currentTarget.naturalHeight > 1) {
+                  setLoaded(true);
+                } else if (!highResFailed) {
+                  setHighResFailed(true);
+                }
+              }}
               onError={() => {
                 if (!highResFailed) {
                   setHighResFailed(true);
                 }
               }}
-              className="aspect-[2/3] w-full object-cover"
+              className={`h-full w-full object-cover transition-opacity duration-200 ${
+                loaded ? 'opacity-100' : 'opacity-0'
+              }`}
             />
-            <div className="book-spine-overlay pointer-events-none absolute inset-0" aria-hidden="true" />
+            {loaded && (
+              <div className="book-spine-overlay pointer-events-none absolute inset-0" aria-hidden="true" />
+            )}
           </div>
 
           <div className="flex min-w-0 flex-1 flex-col justify-between gap-4">
