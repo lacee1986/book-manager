@@ -53,19 +53,23 @@ export function resolveBookCoverUrl(book: Pick<Book, 'coverUrl' | 'localCoverFil
   return toFastCoverUrl(book.coverUrl);
 }
 
-function getStatusPill(status: ReadingStatus): { label: string; bg: string; color: string } | null {
+function getStatusRibbon(
+  status: ReadingStatus
+): { label: string; background: string; color: string; borderColor: string } | null {
   if (status === 'reading') {
     return {
       label: 'Reading',
-      bg: 'var(--accent-primary)',
-      color: 'var(--accent-contrast)',
+      background: 'linear-gradient(135deg, #059669 0%, #22c55e 100%)',
+      color: '#ffffff',
+      borderColor: 'rgba(255, 255, 255, 0.4)',
     };
   }
   if (status === 'finished') {
     return {
       label: 'Done',
-      bg: 'var(--badge-bg)',
-      color: 'var(--badge-text)',
+      background: 'linear-gradient(135deg, #15803d 0%, #16a34a 100%)',
+      color: '#ffffff',
+      borderColor: 'rgba(255, 255, 255, 0.35)',
     };
   }
   return null;
@@ -108,7 +112,7 @@ export function BookCoverCard({ book, onSelect, badge, footerAction, priority = 
 
   const showImage = Boolean(coverSrc) && !imgFailed;
   const palette = getFallbackPalette(book.title);
-  const statusPill = getStatusPill(book.readingStatus);
+  const statusRibbon = getStatusRibbon(book.readingStatus);
   const languagePill = getLanguagePill(book.language);
   const authorsText = book.authors.length > 0 ? book.authors.join(', ') : '';
 
@@ -200,21 +204,27 @@ export function BookCoverCard({ book, onSelect, badge, footerAction, priority = 
             </>
           )}
 
-          {/* Top badges: custom badge and reading status */}
-          <div className="pointer-events-none absolute inset-x-1.5 top-1.5 flex flex-wrap items-start justify-between gap-1">
-            <div className="flex flex-wrap gap-1">{badge}</div>
-            {statusPill && (
-              <span
-                className="rounded-full px-2 py-0.5 text-[10px] font-extrabold shadow-sm"
-                style={{
-                  backgroundColor: statusPill.bg,
-                  color: statusPill.color,
-                }}
-              >
-                {statusPill.label}
-              </span>
-            )}
-          </div>
+          {/* Top badges: custom badge and reading status ribbon */}
+          {badge && (
+            <div className="pointer-events-none absolute left-1.5 top-1.5 flex flex-wrap gap-1">
+              {badge}
+            </div>
+          )}
+          {statusRibbon && (
+            <span
+              data-status-ribbon={book.readingStatus}
+              className="pointer-events-none absolute -right-[30px] top-[14px] w-[112px] rotate-45 py-1 text-center text-[10px] font-extrabold uppercase tracking-wider shadow-md"
+              style={{
+                background: statusRibbon.background,
+                color: statusRibbon.color,
+                borderTop: `1px solid ${statusRibbon.borderColor}`,
+                borderBottom: `1px solid ${statusRibbon.borderColor}`,
+                textShadow: '0 1px 1px rgba(0, 0, 0, 0.25)',
+              }}
+            >
+              {statusRibbon.label}
+            </span>
+          )}
 
           {/* Bottom badges: series volume and non-English language */}
           {(book.seriesNumber != null || languagePill) && (

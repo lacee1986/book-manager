@@ -124,8 +124,14 @@ describe('IllustratedShelf, BookCoverCard, and BookDetailModal', () => {
     const dragonCard = screen.getByRole('button', { name: 'The Dragon Keeper' });
     const moonCard = screen.getByRole('button', { name: 'Dragon Moon' });
 
-    expect(within(palCard).getByText(/^reading$/i)).toBeInTheDocument();
-    expect(within(dragonCard).getByText(/^done$/i)).toBeInTheDocument();
+    expect(within(palCard).getByText(/^reading$/i)).toHaveAttribute(
+      'data-status-ribbon',
+      'reading'
+    );
+    expect(within(dragonCard).getByText(/^done$/i)).toHaveAttribute(
+      'data-status-ribbon',
+      'finished'
+    );
 
     // Series pills (#1 and #3)
     expect(within(dragonCard).getByText(/#1/)).toBeInTheDocument();
